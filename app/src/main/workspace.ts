@@ -11,7 +11,7 @@ import { ocrImage } from './attachments/ocr'
 
 import { spawn } from 'node:child_process'
 import { focusExplorerWindow } from './explorer-focus'
-import { isWindows } from './platform'
+import { isMac, isWindows } from './platform'
 
 async function spawnDetached(command: string, args: string[]): Promise<void> {
   await new Promise<void>((resolve, reject) => {
@@ -33,7 +33,7 @@ async function launchExplorer(target: string, forceNewWindow = false): Promise<v
   if (!isWindows) {
     // Linux/macOS: use the desktop's default file manager.
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [target], {
+      const child = spawn(isMac ? 'open' : 'xdg-open', [target], {
         stdio: 'ignore',
         detached: true
       })
@@ -81,6 +81,7 @@ async function launchExplorer(target: string, forceNewWindow = false): Promise<v
 }
 
 async function findWpsExecutable(extension: string): Promise<string | null> {
+  if (!isWindows) return null
   const name = {
     '.pptx': 'wpp.exe',
     '.pptm': 'wpp.exe',

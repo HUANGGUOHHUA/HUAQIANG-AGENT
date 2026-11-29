@@ -702,7 +702,7 @@ export async function runAgent(options: RunOptions): Promise<AgentRunResult> {
       }
 
       const isDesktopTool = DESKTOP_TOOLS.has(definition.name)
-      if (isDesktopTool && options.acquireDesktop && !options.acquireDesktop()) {
+      if (isDesktopTool && !desktopControlDenied && options.acquireDesktop && !options.acquireDesktop()) {
         call.status = 'error'
         call.isError = true
         call.result =

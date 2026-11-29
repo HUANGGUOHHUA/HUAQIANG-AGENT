@@ -81,7 +81,12 @@ export function createWindow(): void {
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
-  win.webContents.on('will-attach-webview', (event, webPreferences) => {
+  win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    const src = typeof params?.src === 'string' ? params.src : ''
+    if (src && src !== 'about:blank' && !/^https?:\/\//i.test(src)) {
+      event.preventDefault()
+      return
+    }
     const unsafeNodeIntegration =
       webPreferences.nodeIntegration === true ||
       webPreferences.nodeIntegrationInWorker === true ||
@@ -93,6 +98,8 @@ export function createWindow(): void {
       return
     }
     webPreferences.nodeIntegration = false
+    webPreferences.webSecurity = true
+    webPreferences.allowRunningInsecureContent = false
     delete webPreferences.preload
   })
 
@@ -105,6 +112,9 @@ export function createWindow(): void {
       return { action: 'deny' }
     })
     guest.on('will-navigate', (event, url) => {
+      if (!allowed(url)) event.preventDefault()
+    })
+    guest.on('will-redirect', (event, url) => {
       if (!allowed(url)) event.preventDefault()
     })
   })

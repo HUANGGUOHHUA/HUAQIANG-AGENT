@@ -9,7 +9,9 @@ import {
   writeFileSync
 } from 'node:fs'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, normalize } from 'node:path'
+import { isWindows } from './platform'
 
 /** 提权重启时附加的命令行标记，用来避免无限重启循环。 */
 export const ELEVATED_FLAG = '--hq-elevated'
@@ -218,6 +220,19 @@ export function openSecurityCenter(): void {
  */
 export async function ensureWritableOrElevate(target: string, label: string): Promise<boolean> {
   if (await canWriteDirectory(target)) return true
+  if (!isWindows) {
+    dialog.showMessageBoxSync({
+      type: 'warning',
+      title: '目录不可写',
+      message: `${label}当前不可写`,
+      detail:
+        `目标：${target}\n\n` +
+        '请检查目录权限（例如 chmod u+w），或在设置中选择其他工作区目录。',
+      buttons: ['知道了'],
+      noLink: true
+    })
+    return true
+  }
   const alreadyTried =
     process.argv.includes(ELEVATED_FLAG) ||
     process.env.HQ_ELEVATED === '1' ||
@@ -274,6 +289,16 @@ export async function ensureWritableOrElevate(target: string, label: string): Pr
 
 /** 在当前工作区不可写时，找一个非系统盘上的备用目录。 */
 export function findAlternativeWorkspace(current: string): string | null {
+  if (!isWindows) {
+    const candidate = join(homedir(), '华强以太项目')
+    if (normalize(candidate) === normalize(current)) return null
+    try {
+      mkdirSync(candidate, { recursive: true })
+      return candidate
+    } catch {
+      return null
+    }
+  }
   for (const drive of ['D', 'E', 'F', 'G']) {
     const root = `${drive}:\\`
     if (!existsSync(root)) continue

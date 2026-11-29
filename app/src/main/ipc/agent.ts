@@ -1,5 +1,5 @@
 import { app, clipboard, globalShortcut, ipcMain } from 'electron'
-import { handleTrusted } from './trust'
+import { handleTrusted, onTrusted } from './trust'
 import { unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -213,7 +213,7 @@ function normalizeAttachments(input: AgentRunRequest): AttachmentPayload[] {
 }
 
 /** 每次运行一次廉价写探测，提前发现安全软件拦截的工作区。 */
-async function probeWorkspace(workspace: string, sender: Electron.WebContents, runId: string): Promise<void> {
+async function probeWorkspace(workspace: string, sender: Electron.WebContents, runId: string, sessionId: string): Promise<void> {
   if (state.worker?.ready) return
   try {
     const probe = join(workspace, `.hq-write-probe-${Date.now()}.tmp`)
@@ -224,6 +224,7 @@ async function probeWorkspace(workspace: string, sender: Electron.WebContents, r
       sender.send('agent:event', {
         type: 'notice',
         runId,
+        sessionId,
         message:
           '工作区当前不可写：安全软件（火绒 / Windows Defender 的文档保护）可能正在拦截本程序。可在设置 → 工作区开启「以管理员权限运行 Agent」，或把工作区目录加入信任区。'
       } satisfies AgentEvent)
@@ -335,8 +336,14 @@ function registerEscapeStop(): boolean {
   try {
     const registered = globalShortcut.register('Escape', () => {
       if (isEscapeStopSuppressed()) return
-      hideControlOverlay()
+      const target = activeSessionId
+      let stopped = false
       for (const [id, run] of activeRuns) {
+        if (target && run.sessionId !== target) continue
+        if (!stopped) {
+          hideControlOverlay()
+          stopped = true
+        }
         run.controller.abort()
         state.approval.cancelRun(id)
       }
@@ -361,6 +368,8 @@ function releaseEscapeStop(): void {
 
 /** The physical desktop is a single resource; only one run may own it. */
 let desktopOwnerRunId: string | null = null
+/** Conversation currently visible in the renderer; ESC only stops this one. */
+let activeSessionId: string | null = null
 
 function registerRunIpc(): void {
   handleTrusted(
@@ -393,11 +402,14 @@ function registerRunIpc(): void {
         return result
       } finally {
         activeRuns.delete(runId)
-        if (desktopOwnerRunId === runId) desktopOwnerRunId = null
+        const ownedDesktop = desktopOwnerRunId === runId
+        if (ownedDesktop) desktopOwnerRunId = null
         state.approval.cancelRun(runId)
         sender.removeListener('destroyed', onDestroyed)
-        hideControlOverlay()
-        restoreDesktopWindow()
+        if (ownedDesktop) {
+          hideControlOverlay()
+          restoreDesktopWindow()
+        }
         if (escapeRegistered) {
           releaseEscapeStop()
         }
@@ -448,7 +460,7 @@ async function runSession({
       model
     )
     if (prepared.warning && !sender.isDestroyed()) {
-      sender.send('agent:event', { type: 'notice', runId, message: prepared.warning })
+      sender.send('agent:event', { type: 'notice', runId, sessionId, message: prepared.warning })
     }
 
     const settings = state.settings.getRaw()
@@ -469,7 +481,7 @@ async function runSession({
 
     state.worker?.setWorkspace(workspace)
     state.worker?.setNetworkLocked(settings.networkLocked)
-    await probeWorkspace(workspace, sender, runId)
+    await probeWorkspace(workspace, sender, runId, sessionId)
 
     let beforeSnapshot: Awaited<ReturnType<typeof snapshotWorkspace>> | null = null
     try {
@@ -550,6 +562,7 @@ async function runSession({
       sender.send('agent:event', {
         type: 'run-end',
         runId,
+        sessionId,
         status: 'error',
         error: message
       } satisfies AgentEvent)
@@ -569,6 +582,10 @@ function registerApprovalIpc(): void {
   handleTrusted('agent:approve', (_event, requestId: string, decision: ApprovalDecision) => {
     if (!['deny', 'allow', 'always'].includes(decision)) return
     state.approval.decide(requestId, decision)
+  })
+
+  onTrusted('agent:active-session', (_event, sessionId: unknown) => {
+    activeSessionId = typeof sessionId === 'string' && sessionId ? sessionId : null
   })
 }
 

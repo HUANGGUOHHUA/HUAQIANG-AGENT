@@ -121,6 +121,14 @@ export default function App(): React.JSX.Element {
   const approval = approvalMap[activeId] ?? null
   const runError = runErrorMap[activeId] ?? null
   const usage = usageMap[activeId] ?? null
+  const runningSessionIds = useMemo(() => [...runningSessions], [runningSessions])
+  const pendingApprovalSessionIds = useMemo(
+    () =>
+      Object.entries(approvalMap)
+        .filter(([id, value]) => Boolean(value) && id !== activeId)
+        .map(([id]) => id),
+    [approvalMap, activeId]
+  )
   const [composer, setComposer] = useState('')
   const [attachments, setAttachments] = useState<AttachmentPayload[]>([])
   const [queue, setQueue] = useState<
@@ -166,6 +174,10 @@ export default function App(): React.JSX.Element {
       // Local storage may be unavailable in restricted environments.
     }
   }, [theme])
+
+  useEffect(() => {
+    window.hq.setActiveSession(activeId)
+  }, [activeId])
 
   const toggleTheme = useCallback(() => {
     setTheme((value) => (value === 'light' ? 'dark' : 'light'))
@@ -806,6 +818,10 @@ export default function App(): React.JSX.Element {
       }
       const file = await window.hq.workspaceRead(path)
       if (file.binary) {
+        if (attachmentsRef.current.length >= 8) {
+          showToast('info', '附件最多 8 个')
+          return
+        }
         const asset = await window.hq.workspaceReadAsset(path)
         setAttachments((current) =>
           current.some((item) => item.path === path)
@@ -821,6 +837,10 @@ export default function App(): React.JSX.Element {
               ]
         )
         showToast('info', `已附加二进制文件 ${path}（仅提供文件引用）`)
+        return
+      }
+      if (attachmentsRef.current.length >= 8) {
+        showToast('info', '附件最多 8 个')
         return
       }
       const content = file.content.slice(0, 120_000)
@@ -869,6 +889,7 @@ export default function App(): React.JSX.Element {
 
   const compactChat = async (instruction: string): Promise<void> => {
     const current = sessionRef.current
+    const sessionId = current.id
     const result = compactMessages(current.messages, instruction, {
       contextWindow: current.modelContextWindow ?? activeProfile?.contextWindow,
       maxOutputTokens: current.modelMaxTokens ?? activeProfile?.maxTokens,
@@ -876,6 +897,7 @@ export default function App(): React.JSX.Element {
       force: true
     })
     if (!result) {
+      autoCompactLockRef.current = false
       showToast('info', '至少需要两条消息（一问一答）才能压缩')
       return
     }
@@ -911,14 +933,19 @@ export default function App(): React.JSX.Element {
     } else {
       setCompactBusy(false)
     }
+    const base = sessionCacheRef.current.get(sessionId)
+    if (!base) {
+      showToast('info', '会话已被删除，压缩结果未保存')
+      return
+    }
     const next: ChatSession = {
-      ...sessionRef.current,
+      ...base,
       messages: result.messages,
       contextSummary: summary.slice(0, 20_000),
       contextInstruction: instruction.trim() || current.contextInstruction,
       updatedAt: Date.now()
     }
-    commitSession(next)
+    commitSessionFor(sessionId, next)
     await persistSession(next)
     showToast('success', `已压缩 ${result.removed} 条较早消息${usedModel ? '（模型摘要）' : '（本地摘要）'}`)
   }
@@ -1141,12 +1168,12 @@ export default function App(): React.JSX.Element {
     const accepted = submitRef.current(first.text, first.attachments)
     window.setTimeout(() => {
       if (!accepted) {
-        setQueue((current) => [first, ...current])
-        showToast('info', '排队消息暂未发送，请检查模型配置')
-        window.setTimeout(() => {
-          queueBusyRef.current = false
-          setQueue((current) => [...current])
-        }, 5000)
+        queueBusyRef.current = false
+        // Put the message back in the composer instead of retrying forever:
+        // a broken model profile would otherwise toast every few seconds.
+        setComposer((current) => current || first.text)
+        setAttachments((current) => (current.length ? current : first.attachments))
+        showToast('info', '排队消息发送失败，已放回输入框，请检查模型配置')
         return
       }
       queueBusyRef.current = false
@@ -1224,6 +1251,7 @@ export default function App(): React.JSX.Element {
     commitSession(next)
     setComposer('')
     setAttachments([])
+    if (queue.length > 0) showToast('info', `已取消 ${queue.length} 条未发送的排队消息`)
     setQueue([])
     publishLiveFor(next.id, null)
     setRunErrorFor(next.id, null)
@@ -1245,6 +1273,7 @@ export default function App(): React.JSX.Element {
       commitSession(cached)
       autoCompactLockRef.current = false
       setAttachments([])
+      if (queue.length > 0) showToast('info', `已取消 ${queue.length} 条未发送的排队消息`)
       setQueue([])
       return
     }
@@ -1265,6 +1294,7 @@ export default function App(): React.JSX.Element {
       commitSession(loaded)
       autoCompactLockRef.current = false
       setAttachments([])
+      if (queue.length > 0) showToast('info', `已取消 ${queue.length} 条未发送的排队消息`)
       setQueue([])
     } catch (error) {
       showToast('error', stripIpcError(String(error)))
@@ -1293,8 +1323,32 @@ export default function App(): React.JSX.Element {
     try {
       await window.hq.deleteSession(id)
       sessionCacheRef.current.delete(id)
+      runIdBySessionRef.current.delete(id)
+      lastRunIdBySessionRef.current.delete(id)
+      delete liveBySessionRef.current[id]
+      setRunningFor(id, false)
+      setLiveMap((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      setApprovalMap((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      setRunErrorMap((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      setUsageMap((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
       const remaining = sessions.filter((item) => item.id !== id)
-      setSessions(remaining)
+      setSessions((prev) => prev.filter((item) => item.id !== id))
       if (id === activeId) {
         if (remaining.length) await selectSession(remaining[0].id)
         else newChat()
@@ -1433,8 +1487,8 @@ export default function App(): React.JSX.Element {
           sessions={sessions}
           activeSessionId={activeId}
           settings={settings}
-          running={running}
-          runningSessionIds={[...runningSessions]}
+          runningSessionIds={runningSessionIds}
+          pendingApprovalSessionIds={pendingApprovalSessionIds}
           appVersion={appInfo?.version ?? '1.0.0'}
           onNewChat={newChat}
           onSelectSession={(id) => void selectSession(id)}

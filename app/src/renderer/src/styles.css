@@ -1016,6 +1016,16 @@
   animation: session-running-pulse 1.6s ease-in-out infinite;
 }
 
+.session-approval-dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+}
+
 @keyframes session-running-pulse {
   0%,
   100% {

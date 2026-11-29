@@ -40,7 +40,11 @@ export class BrowserBridge {
       this.pending.delete(result.id)
       clearTimeout(entry.timer)
       if (result.ok) {
-        entry.resolve(this.clampData(result.data))
+        try {
+          entry.resolve(this.clampData(result.data))
+        } catch (error) {
+          entry.reject(error instanceof Error ? error : new Error(String(error)))
+        }
       } else {
         entry.reject(new Error(result.error || `${this.label}操作失败`))
       }

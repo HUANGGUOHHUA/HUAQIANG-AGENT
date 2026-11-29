@@ -86,6 +86,12 @@ export class AgentWorkerBridge {
   }
 
   private onConnection(socket: Socket): void {
+    // Only one authorized worker may own the pipe; a local process that guesses
+    // the pipe name must not replace a healthy connection.
+    if (this.ready && this.socket) {
+      socket.destroy()
+      return
+    }
     this.socket = socket
     this.authorized = false
     this.buffer = ''
@@ -93,6 +99,7 @@ export class AgentWorkerBridge {
     socket.on('data', (chunk) => this.onData(String(chunk)))
     socket.on('error', (error) => this.log(`socket error: ${String(error)}`))
     socket.on('close', () => {
+      if (this.socket !== socket) return
       this.log('worker socket closed')
       this.ready = false
       this.socket = null
@@ -305,10 +312,11 @@ export class AgentWorkerBridge {
 
   executeBuiltin(
     tool: string,
-    args: Record<string, unknown>
+    args: Record<string, unknown>,
+    workspace?: string
   ): Promise<{ output: string; isError?: boolean }> {
     return this.execute(tool, args, {
-      workspace: this.workspace,
+      workspace: workspace || this.workspace,
       signal: new AbortController().signal,
       onOutput: () => undefined
     })

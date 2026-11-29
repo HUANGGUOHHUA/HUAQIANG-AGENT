@@ -369,6 +369,10 @@ export default function SettingsModal({
       const updated = await window.hq.saveSettings(input)
       setSaved(true)
       pendingSavedRef.current = updated
+      if (savedTimerRef.current) {
+        window.clearTimeout(savedTimerRef.current)
+        savedTimerRef.current = null
+      }
       savedTimerRef.current = window.setTimeout(() => {
         savedTimerRef.current = null
         pendingSavedRef.current = null

@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { dataDir } from './data-dir'
+import { isWindows } from './platform'
 import type {
   ApiProfile,
   McpServerConfig,
@@ -60,15 +61,17 @@ const LEGACY_KIMI_PROFILE = {
 function defaultWorkspace(): string {
   // Security software often protects the Documents folder and blocks unsigned
   // apps from writing there. Prefer a user-writable non-system drive first.
-  for (const drive of ['D', 'E', 'F', 'G']) {
-    const root = `${drive}:\\`
-    if (!existsSync(root)) continue
-    const candidate = join(root, '华强以太项目')
-    try {
-      mkdirSync(candidate, { recursive: true })
-      return candidate
-    } catch {
-      // Drive exists but is not writable; try the next one.
+  if (isWindows) {
+    for (const drive of ['D', 'E', 'F', 'G']) {
+      const root = `${drive}:\\`
+      if (!existsSync(root)) continue
+      const candidate = join(root, '华强以太项目')
+      try {
+        mkdirSync(candidate, { recursive: true })
+        return candidate
+      } catch {
+        // Drive exists but is not writable; try the next one.
+      }
     }
   }
   const dir = join(app.getPath('documents'), '华强以太项目')

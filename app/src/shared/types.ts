@@ -442,6 +442,8 @@ export interface HqApi {
   runAgent: (input: AgentRunRequest) => Promise<AgentRunResult>
   compactConversation: (input: CompactRequest) => Promise<CompactResult>
   abortAgent: (runId: string) => Promise<void>
+  /** Tell the main process which conversation is currently visible (ESC scoping). */
+  setActiveSession: (sessionId: string) => void
   approveTool: (requestId: string, decision: ApprovalDecision) => Promise<void>
   onAgentEvent: (listener: (event: AgentEvent) => void) => () => void
   onBrowserCommand: (listener: (cmd: BrowserCommand) => void) => () => void

@@ -101,9 +101,10 @@ export class PythonEnvironment {
     }
     list.push({ command: join(process.resourcesPath, 'python', 'python.exe'), args: [] })
     list.push({ command: join(app.getAppPath(), 'resources', 'python', 'python.exe'), args: [] })
-    list.push({ command: 'python.exe', args: [] })
-    list.push({ command: 'py.exe', args: ['-3'] })
-    if (!isWindows) {
+    if (isWindows) {
+      list.push({ command: 'python.exe', args: [] })
+      list.push({ command: 'py.exe', args: ['-3'] })
+    } else {
       list.push({ command: 'python3', args: [] })
       list.push({ command: 'python', args: [] })
     }
@@ -294,10 +295,16 @@ export class PythonEnvironment {
       let tail = ''
       const timer = setTimeout(() => {
         if (child.pid) {
-          spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
-            windowsHide: true,
-            stdio: 'ignore'
-          }).unref()
+          if (isWindows) {
+            spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+              windowsHide: true,
+              stdio: 'ignore'
+            })
+              .on('error', () => undefined)
+              .unref()
+          } else {
+            child.kill('SIGKILL')
+          }
         } else {
           child.kill()
         }

@@ -24,6 +24,8 @@ import { PythonEnvironment } from './python-env'
 import { SessionStore } from './sessions'
 import { SettingsStore } from './settings'
 import { state } from './state'
+import { builtinWorkspace } from './builtin-workspace'
+import { isWindows } from './platform'
 import { createWindow, registerAppProtocol, sendToWindow } from './window'
 import { AgentWorkerBridge } from './worker-bridge'
 import { WorkspaceService } from './workspace'
@@ -91,22 +93,26 @@ async function resolveWorkspace(): Promise<boolean> {
 
   const alternative = findAlternativeWorkspace(currentWorkspace)
   const buttons: string[] = []
-  if (canElevateAgent) buttons.push('以管理员权限运行 Agent（推荐）')
+  if (isWindows && canElevateAgent) buttons.push('以管理员权限运行 Agent（推荐）')
   if (alternative) buttons.push(`改用 ${alternative}`)
-  buttons.push('打开火绒设置', '继续使用原工作区')
+  if (isWindows) buttons.push('打开火绒设置')
+  buttons.push('继续使用原工作区')
   const choice = dialog.showMessageBoxSync({
     type: 'warning',
     title: '工作区不可写',
     message: `当前工作区无法写入：${currentWorkspace}`,
-    detail:
-      '原因通常是火绒 / Windows Defender 的「文档保护」不信任本程序。\n\n' +
-      (canElevateAgent
-        ? '推荐：让 Agent 以管理员权限运行（独立提权辅助进程），窗口保持普通权限，拖拽不受影响。\n'
-        : '') +
-      (alternative
-        ? `也可以改用非系统盘的新工作区：${alternative}（原文件保留在原处）。\n`
-        : '') +
-      '或者打开安全软件，把工作区目录或本程序加入信任区。',
+    detail: isWindows
+      ? '原因通常是火绒 / Windows Defender 的「文档保护」不信任本程序。\n\n' +
+        (canElevateAgent
+          ? '推荐：让 Agent 以管理员权限运行（独立提权辅助进程），窗口保持普通权限，拖拽不受影响。\n'
+          : '') +
+        (alternative
+          ? `也可以改用非系统盘的新工作区：${alternative}（原文件保留在原处）。\n`
+          : '') +
+        '或者打开安全软件，把工作区目录或本程序加入信任区。'
+      : `当前目录不可写。\n\n` +
+        (alternative ? `可以改用备用目录：${alternative}（原文件保留在原处）。\n` : '') +
+        '请检查目录权限（例如 chmod u+w），或在设置中选择其他工作区目录。',
     buttons,
     defaultId: 0,
     cancelId: buttons.length - 1,
@@ -130,7 +136,7 @@ function createServices(): void {
   state.workspace = new WorkspaceService(state.settings)
   state.mcp = new McpManager()
   state.builtinMcp = new BuiltinMcpService({
-    workspace: () => state.settings.getRaw().workspace,
+    workspace: () => builtinWorkspace.getStore() ?? state.settings.getRaw().workspace,
     pythonPath: () => state.python.currentPythonPath(),
     version: app.getVersion(),
     networkLocked: () => state.settings.getRaw().networkLocked
@@ -219,7 +225,9 @@ async function startAgentWorker(): Promise<void> {
   })
   if (ok) {
     state.worker = bridge
-    state.mcp.setRemoteBuiltin((tool, args) => bridge.executeBuiltin(tool, args))
+    state.mcp.setRemoteBuiltin((tool, args, workspace) =>
+      bridge.executeBuiltin(tool, args, workspace)
+    )
     elevationLog('agent worker ready')
     return
   }

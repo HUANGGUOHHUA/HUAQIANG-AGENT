@@ -12,6 +12,7 @@ import type {
 } from '../shared/types'
 import type { ToolDefinition } from './agent/tools/types'
 import { truncate } from './agent/tools/types'
+import { builtinWorkspace } from './builtin-workspace'
 
 interface Connection {
   config: McpServerConfig
@@ -337,11 +338,19 @@ export class McpManager {
   }
 
   private remoteBuiltin:
-    | ((tool: string, args: Record<string, unknown>) => Promise<{ output: string; isError?: boolean }>)
+    | ((
+        tool: string,
+        args: Record<string, unknown>,
+        workspace?: string
+      ) => Promise<{ output: string; isError?: boolean }>)
     | null = null
 
   setRemoteBuiltin(
-    executor: (tool: string, args: Record<string, unknown>) => Promise<{ output: string; isError?: boolean }>
+    executor: (
+      tool: string,
+      args: Record<string, unknown>,
+      workspace?: string
+    ) => Promise<{ output: string; isError?: boolean }>
   ): void {
     this.remoteBuiltin = executor
   }
@@ -390,7 +399,7 @@ export class McpManager {
           execute: async (args, context) => {
             if (conn.builtin && this.remoteBuiltin) {
               try {
-                const remote = await this.remoteBuiltin(tool.name, args)
+                const remote = await this.remoteBuiltin(tool.name, args, context.workspace)
                 return { output: remote.output, isError: Boolean(remote.isError) }
               } catch (error) {
                 return {
@@ -400,11 +409,15 @@ export class McpManager {
               }
             }
             try {
-              const result = await client.callTool(
-                { name: tool.name, arguments: args },
-                undefined,
-                { timeout: 120_000, signal: context.signal }
-              )
+              const call = () =>
+                client.callTool(
+                  { name: tool.name, arguments: args },
+                  undefined,
+                  { timeout: 120_000, signal: context.signal }
+                )
+              const result = conn.builtin
+                ? await builtinWorkspace.run(context.workspace, call)
+                : await call()
               return {
                 output: contentToText(
                   result as unknown as {

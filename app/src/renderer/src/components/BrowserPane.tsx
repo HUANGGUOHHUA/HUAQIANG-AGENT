@@ -584,8 +584,11 @@ export default function BrowserPane(): React.JSX.Element {
         </button>
         <button
           type="button"
+          disabled={!activeTab || !/^https?:\/\//i.test(activeTab.url)}
           onClick={() => {
-            if (activeTab) void window.hq.openExternal(activeTab.url).catch(() => undefined)
+            if (activeTab && /^https?:\/\//i.test(activeTab.url)) {
+              void window.hq.openExternal(activeTab.url).catch(() => undefined)
+            }
           }}
           title="在系统浏览器中打开"
         >

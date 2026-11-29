@@ -187,6 +187,9 @@ export function createAgentEventHandler(
       }
       case 'approval-request':
         deps.setApproval(sessionId, event.request)
+        if (sessionId !== deps.getActiveSessionId()) {
+          deps.showToast('info', '另一个会话正在等待你的确认，切换过去处理')
+        }
         break
       case 'approval-closed':
         deps.setApproval(sessionId, (current) =>
@@ -256,7 +259,7 @@ export function createAgentEventHandler(
           deps.setRunError(sessionId, null)
         }
         if (event.usage) deps.setUsage(sessionId, event.usage)
-        if (currentRun) void deps.persistSession(currentSession)
+
         break
       }
       case 'run-start':
