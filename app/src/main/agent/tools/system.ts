@@ -52,7 +52,19 @@ function htmlToText(html: string): { title: string; text: string } {
 export function isBlockedAddress(address: string): boolean {
   const value = address.toLowerCase().replace(/^\[|\]$/g, '')
   if (value === '::' || value === '::1' || value === '0.0.0.0') return true
-  if (value.startsWith('::ffff:')) return isBlockedAddress(value.slice(7))
+  if (value.startsWith('::ffff:')) {
+    const rest = value.slice(7)
+    if (isIP(rest) === 4) return isBlockedAddress(rest)
+    // URL normalizes [::ffff:127.0.0.1] to [::ffff:7f00:1]; decode the two
+    // hex groups back to dotted IPv4 before checking private ranges.
+    const groups = rest.split(':')
+    if (groups.length === 2 && groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) {
+      const hi = parseInt(groups[0], 16)
+      const lo = parseInt(groups[1], 16)
+      return isBlockedAddress(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`)
+    }
+    return true
+  }
   if (value.startsWith('fe80:') || value.startsWith('fc') || value.startsWith('fd')) return true
   if (isIP(value) !== 4) return false
   const parts = value.split('.').map(Number)

@@ -150,14 +150,26 @@ async function ensureWorker(pythonPath: string): Promise<void> {
   if (workerStarting) return workerStarting
   const start = doEnsureWorker(pythonPath)
   workerStarting = start
+  let timer: NodeJS.Timeout | null = null
   try {
-    await start
+    await Promise.race([
+      start,
+      new Promise<void>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('RapidOCR 启动超时（30 秒）')), 30_000)
+      })
+    ])
+  } catch (error) {
+    stopRapidOcr()
+    throw error
   } finally {
+    if (timer) clearTimeout(timer)
     workerStarting = null
   }
 }
 
 async function doEnsureWorker(pythonPath: string): Promise<void> {
+  // Drop stale stdout so a restarted worker cannot be confused with the old one.
+  stdoutBuffer = ''
   if (worker) {
     worker.kill()
     worker = null

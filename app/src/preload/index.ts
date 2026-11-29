@@ -49,6 +49,8 @@ const api: HqApi = {
   compactConversation: (input: CompactRequest): Promise<CompactResult> =>
     ipcRenderer.invoke('agent:compact', input),
   abortAgent: (runId: string): Promise<void> => ipcRenderer.invoke('agent:abort', runId),
+  setActiveSession: (sessionId: string): void =>
+    ipcRenderer.send('agent:active-session', sessionId),
   approveTool: (requestId: string, decision: ApprovalDecision): Promise<void> =>
     ipcRenderer.invoke('agent:approve', requestId, decision),
   onAgentEvent: (listener: (event: AgentEvent) => void): (() => void) => {

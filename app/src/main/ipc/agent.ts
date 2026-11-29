@@ -1,5 +1,5 @@
 import { app, clipboard, globalShortcut, ipcMain } from 'electron'
-import { handleTrusted } from './trust'
+import { handleTrusted, onTrusted } from './trust'
 import { unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -23,6 +23,7 @@ import { revealTool } from '../agent/tools/reveal'
 import { systemInfoTool, webFetchTool } from '../agent/tools/system'
 import type { ToolDefinition } from '../agent/tools/types'
 import { prepareAttachmentsForModel } from '../agent/vision'
+import { isEscapeStopSuppressed } from '../escape-stop'
 import {
   hideControlOverlay,
   highlightControl,
@@ -212,7 +213,7 @@ function normalizeAttachments(input: AgentRunRequest): AttachmentPayload[] {
 }
 
 /** 每次运行一次廉价写探测，提前发现安全软件拦截的工作区。 */
-async function probeWorkspace(workspace: string, sender: Electron.WebContents, runId: string): Promise<void> {
+async function probeWorkspace(workspace: string, sender: Electron.WebContents, runId: string, sessionId: string): Promise<void> {
   if (state.worker?.ready) return
   try {
     const probe = join(workspace, `.hq-write-probe-${Date.now()}.tmp`)
@@ -223,6 +224,7 @@ async function probeWorkspace(workspace: string, sender: Electron.WebContents, r
       sender.send('agent:event', {
         type: 'notice',
         runId,
+        sessionId,
         message:
           '工作区当前不可写：安全软件（火绒 / Windows Defender 的文档保护）可能正在拦截本程序。可在设置 → 工作区开启「以管理员权限运行 Agent」，或把工作区目录加入信任区。'
       } satisfies AgentEvent)
@@ -324,20 +326,50 @@ function registerCompactIpc(): void {
 }
 
 /** ESC 是任务运行期间的紧急停止；只在有任务时注册，避免抢走其他程序的 Esc。 */
+let escapeStopUsers = 0
+
 function registerEscapeStop(): boolean {
-  if (globalShortcut.isRegistered('Escape')) return false
+  if (globalShortcut.isRegistered('Escape')) {
+    escapeStopUsers += 1
+    return true
+  }
   try {
-    return globalShortcut.register('Escape', () => {
-      hideControlOverlay()
+    const registered = globalShortcut.register('Escape', () => {
+      if (isEscapeStopSuppressed()) return
+      const target = activeSessionId
+      let stopped = false
       for (const [id, run] of activeRuns) {
+        if (target && run.sessionId !== target) continue
+        if (!stopped) {
+          hideControlOverlay()
+          stopped = true
+        }
         run.controller.abort()
         state.approval.cancelRun(id)
       }
     })
+    if (registered) escapeStopUsers += 1
+    return registered
   } catch {
     return false
   }
 }
+
+/** Release one run's hold; only unregister when no run still needs ESC. */
+function releaseEscapeStop(): void {
+  escapeStopUsers = Math.max(0, escapeStopUsers - 1)
+  if (escapeStopUsers > 0) return
+  try {
+    globalShortcut.unregister('Escape')
+  } catch {
+    // The app may be shutting down; unregister must not mask the result.
+  }
+}
+
+/** The physical desktop is a single resource; only one run may own it. */
+let desktopOwnerRunId: string | null = null
+/** Conversation currently visible in the renderer; ESC only stops this one. */
+let activeSessionId: string | null = null
 
 function registerRunIpc(): void {
   handleTrusted(
@@ -346,9 +378,7 @@ function registerRunIpc(): void {
       if (!input || typeof input !== 'object' || !Array.isArray(input.messages)) {
         return { ok: false, error: '请求格式不正确' }
       }
-      if (activeRuns.size > 0) {
-        return { ok: false, error: '已有任务正在运行，请先停止或等待完成。' }
-      }
+      // Concurrent runs are allowed; each run is isolated by runId/sessionId.
       const runId = typeof input.runId === 'string' && input.runId ? input.runId : crypto.randomUUID()
       const sessionId = typeof input.sessionId === 'string' ? input.sessionId : 'default'
       const controller = new AbortController()
@@ -372,16 +402,16 @@ function registerRunIpc(): void {
         return result
       } finally {
         activeRuns.delete(runId)
+        const ownedDesktop = desktopOwnerRunId === runId
+        if (ownedDesktop) desktopOwnerRunId = null
         state.approval.cancelRun(runId)
         sender.removeListener('destroyed', onDestroyed)
-        hideControlOverlay()
-        restoreDesktopWindow()
+        if (ownedDesktop) {
+          hideControlOverlay()
+          restoreDesktopWindow()
+        }
         if (escapeRegistered) {
-          try {
-            globalShortcut.unregister('Escape')
-          } catch {
-            // The app may be shutting down; unregister must not mask the result.
-          }
+          releaseEscapeStop()
         }
       }
     }
@@ -430,13 +460,17 @@ async function runSession({
       model
     )
     if (prepared.warning && !sender.isDestroyed()) {
-      sender.send('agent:event', { type: 'notice', runId, message: prepared.warning })
+      sender.send('agent:event', { type: 'notice', runId, sessionId, message: prepared.warning })
     }
 
     const settings = state.settings.getRaw()
+    const workspace =
+      typeof input.workspace === 'string' && input.workspace.trim()
+        ? input.workspace
+        : settings.workspace
     const enabledMcp = settings.mcpServers.filter((server) => server.enabled).map((server) => server.name)
     const systemPrompt = buildSystemPrompt({
-      workspace: settings.workspace,
+      workspace,
       extra: settings.systemPromptExtra,
       model,
       mcpServerNames: enabledMcp,
@@ -445,12 +479,13 @@ async function runSession({
       approvalMode: settings.approvalMode
     })
 
-    state.worker?.setWorkspace(settings.workspace)
-    await probeWorkspace(settings.workspace, sender, runId)
+    state.worker?.setWorkspace(workspace)
+    state.worker?.setNetworkLocked(settings.networkLocked)
+    await probeWorkspace(workspace, sender, runId, sessionId)
 
     let beforeSnapshot: Awaited<ReturnType<typeof snapshotWorkspace>> | null = null
     try {
-      beforeSnapshot = await snapshotWorkspace(settings.workspace)
+      beforeSnapshot = await snapshotWorkspace(workspace)
     } catch (error) {
       console.error('Failed to snapshot workspace:', error)
     }
@@ -458,7 +493,7 @@ async function runSession({
     const result = await runAgent({
       runId,
       sessionId,
-      workspace: settings.workspace,
+      workspace,
       provider: {
         provider: profile.provider,
         baseUrl: profile.baseUrl,
@@ -473,13 +508,22 @@ async function runSession({
       attachments: prepared.attachments,
       reasoningEffort: input.reasoningEffort,
       approvalMode: settings.approvalMode,
+      getApprovalMode: () => state.settings.getRaw().approvalMode,
+      acquireDesktop: () => {
+        if (desktopOwnerRunId === null || desktopOwnerRunId === runId) {
+          desktopOwnerRunId = runId
+          return true
+        }
+        return false
+      },
       maxSteps: settings.maxSteps,
       systemPrompt,
       messages: input.messages.slice(-200),
       tools: [...coreTools, ...mcpTools],
       signal: controller.signal,
       emit: (payload) => {
-        if (!sender.isDestroyed()) sender.send('agent:event', payload)
+        const event = { ...payload, sessionId }
+        if (!sender.isDestroyed()) sender.send('agent:event', event)
         updateOverlayFromEvent(payload)
         if (payload.type === 'notice' && payload.message.includes('屏幕接管已开启')) {
           showControlOverlay()
@@ -505,7 +549,7 @@ async function runSession({
 
     if (beforeSnapshot) {
       try {
-        const afterSnapshot = await snapshotWorkspace(settings.workspace)
+        const afterSnapshot = await snapshotWorkspace(workspace)
         result.workspaceChanges = diffWorkspace(beforeSnapshot, afterSnapshot)
       } catch (error) {
         console.error('Failed to diff workspace:', error)
@@ -518,6 +562,7 @@ async function runSession({
       sender.send('agent:event', {
         type: 'run-end',
         runId,
+        sessionId,
         status: 'error',
         error: message
       } satisfies AgentEvent)
@@ -537,6 +582,10 @@ function registerApprovalIpc(): void {
   handleTrusted('agent:approve', (_event, requestId: string, decision: ApprovalDecision) => {
     if (!['deny', 'allow', 'always'].includes(decision)) return
     state.approval.decide(requestId, decision)
+  })
+
+  onTrusted('agent:active-session', (_event, sessionId: unknown) => {
+    activeSessionId = typeof sessionId === 'string' && sessionId ? sessionId : null
   })
 }
 

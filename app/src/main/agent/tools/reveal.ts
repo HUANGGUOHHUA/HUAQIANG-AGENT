@@ -1,29 +1,61 @@
 import { spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { focusExplorerWindow } from '../../explorer-focus'
+import { isMac, isWindows } from '../../platform'
 import type { ToolDefinition } from './types'
 import { stringArg, ToolError } from './types'
 
-function launch(target: string, forceNewWindow: boolean): Promise<void> {
-  // 和 Agent 执行命令的逻辑一致：cmd /c start。
-  // 目录用 explorer.exe /e, 强制开新窗口，避免"窗口已存在所以看起来没反应"。
-  const args = forceNewWindow
-    ? ['/c', 'start', '', 'explorer.exe', '/e,', target]
-    : ['/c', 'start', '', target]
-  return new Promise<void>((resolve, reject) => {
-    const child = spawn('cmd.exe', args, {
-      windowsHide: true,
-      stdio: 'ignore',
-      detached: true
+async function launch(target: string, forceNewWindow: boolean): Promise<void> {
+  if (!isWindows) {
+    // Linux/macOS: hand the path to the desktop's default opener.
+    return new Promise<void>((resolve, reject) => {
+      const child = spawn(isMac ? 'open' : 'xdg-open', [target], {
+        stdio: 'ignore',
+        detached: true
+      })
+      child.once('spawn', () => resolve())
+      child.once('error', reject)
+      child.unref()
     })
-    child.once('error', reject)
-    child.once('exit', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(`启动资源管理器失败（退出码 ${code}）`))
+  }
+  // Never route the model-provided path through cmd.exe: `&`, `|` and `^` would
+  // be interpreted as command separators. Pass the path as an argv entry.
+  const args = forceNewWindow ? ['/e,', target] : [target]
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn('explorer.exe', args, {
+        windowsHide: true,
+        stdio: 'ignore',
+        detached: true
+      })
+      child.once('spawn', () => resolve())
+      child.once('error', reject)
+      child.unref()
     })
-    child.unref()
-  })
+  } catch {
+    // Some security suites block direct explorer launches; fall back to a
+    // base64-encoded PowerShell script so quoting cannot be escaped.
+    const escaped = target.replace(/'/g, "''")
+    const script = forceNewWindow
+      ? `Start-Process explorer.exe -ArgumentList '/e,', '${escaped}'`
+      : `Start-Process '${escaped}'`
+    const encoded = Buffer.from(script, 'utf16le').toString('base64')
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+        { windowsHide: true, stdio: 'ignore', detached: true }
+      )
+      child.once('error', reject)
+      child.once('exit', (code) => {
+        if (code === 0) resolve()
+        else reject(new Error(`启动资源管理器失败（退出码 ${code}）`))
+      })
+      child.unref()
+    })
+  }
 }
+
 
 /** 在提权辅助进程里打开资源管理器，规避主进程被安全软件拦截的问题。 */
 export const revealTool: ToolDefinition = {

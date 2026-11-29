@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
+import { isWindows } from './platform'
 import type { ToolDefinition, ToolResult } from './agent/tools/types'
 
 const EXECUTE_TIMEOUT_MS = 15 * 60_000
@@ -40,6 +41,7 @@ export class AgentWorkerBridge {
   private pending = new Map<string, PendingCall>()
   private buffer = ''
   private workspace = ''
+  private networkLocked = false
 
   ready = false
 
@@ -54,6 +56,8 @@ export class AgentWorkerBridge {
   }
 
   async start(): Promise<boolean> {
+    // The elevated worker depends on PowerShell + UAC; other platforms run tools in-process.
+    if (!isWindows) return false
     await this.listen()
     this.log(`pipe=${this.pipeName} elevated=${this.options.elevated}`)
     try {
@@ -82,6 +86,12 @@ export class AgentWorkerBridge {
   }
 
   private onConnection(socket: Socket): void {
+    // Only one authorized worker may own the pipe; a local process that guesses
+    // the pipe name must not replace a healthy connection.
+    if (this.ready && this.socket) {
+      socket.destroy()
+      return
+    }
     this.socket = socket
     this.authorized = false
     this.buffer = ''
@@ -89,6 +99,7 @@ export class AgentWorkerBridge {
     socket.on('data', (chunk) => this.onData(String(chunk)))
     socket.on('error', (error) => this.log(`socket error: ${String(error)}`))
     socket.on('close', () => {
+      if (this.socket !== socket) return
       this.log('worker socket closed')
       this.ready = false
       this.socket = null
@@ -272,7 +283,7 @@ export class AgentWorkerBridge {
       })
       try {
         this.socket!.write(
-          `${JSON.stringify({ type: 'execute', id, tool, args, workspace: context.workspace })}\n`
+          `${JSON.stringify({ type: 'execute', id, tool, args, workspace: context.workspace, networkLocked: this.networkLocked })}\n`
         )
       } catch (error) {
         clearTimeout(timer)
@@ -295,12 +306,17 @@ export class AgentWorkerBridge {
     this.workspace = workspace
   }
 
+  setNetworkLocked(locked: boolean): void {
+    this.networkLocked = locked
+  }
+
   executeBuiltin(
     tool: string,
-    args: Record<string, unknown>
+    args: Record<string, unknown>,
+    workspace?: string
   ): Promise<{ output: string; isError?: boolean }> {
     return this.execute(tool, args, {
-      workspace: this.workspace,
+      workspace: workspace || this.workspace,
       signal: new AbortController().signal,
       onOutput: () => undefined
     })

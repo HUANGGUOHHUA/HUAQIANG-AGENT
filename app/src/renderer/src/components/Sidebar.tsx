@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   FolderOpen,
   MessageSquare,
@@ -13,7 +14,8 @@ interface SidebarProps {
   sessions: SessionMeta[]
   activeSessionId: string | null
   settings: UiSettings
-  running: boolean
+  runningSessionIds: string[]
+  pendingApprovalSessionIds: string[]
   appVersion: string
   onNewChat: () => void
   onSelectSession: (id: string) => void
@@ -26,7 +28,8 @@ export default function Sidebar({
   sessions,
   activeSessionId,
   settings,
-  running,
+  runningSessionIds,
+  pendingApprovalSessionIds,
   appVersion,
   onNewChat,
   onSelectSession,
@@ -57,6 +60,8 @@ export default function Sidebar({
       return bTime - aTime
     })
 
+  const runningSet = useMemo(() => new Set(runningSessionIds), [runningSessionIds])
+  const approvalSet = useMemo(() => new Set(pendingApprovalSessionIds), [pendingApprovalSessionIds])
   const renderSession = (session: SessionMeta): React.JSX.Element => (
     <div
       className={cn('session-item', session.id === activeSessionId && 'active')}
@@ -69,6 +74,12 @@ export default function Sidebar({
         title={session.title}
       >
         <MessageSquare size={14} strokeWidth={1.7} className="session-icon" />
+        {runningSet.has(session.id) && (
+          <span className="session-running-dot" title="正在运行" />
+        )}
+        {approvalSet.has(session.id) && (
+          <span className="session-approval-dot" title="等待确认" />
+        )}
         <span className="session-title">{session.title}</span>
         <span className="session-time">{formatRelative(session.updatedAt)}</span>
       </button>
@@ -97,10 +108,9 @@ export default function Sidebar({
 
       <button
         type="button"
-        className={cn('new-chat-btn', running && 'disabled')}
+        className="new-chat-btn"
         onClick={onNewChat}
-        disabled={running}
-        title={running ? '请先停止当前任务' : '新建对话'}
+        title="新建对话"
       >
         <Plus size={17} strokeWidth={2} />
         <span>新建对话</span>
