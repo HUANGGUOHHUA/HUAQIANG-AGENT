@@ -15,7 +15,6 @@ import type {
   ApprovalRequest,
   AttachmentPayload,
   ChatSession,
-  GuardianNoticeView,
   McpStatus,
   ModelInfo,
   ProfileDraft,
@@ -43,8 +42,6 @@ import TitleBar from './components/TitleBar'
 import Sidebar from './components/Sidebar'
 import ChatHeader from './components/ChatHeader'
 import Conversation from './components/Conversation'
-import DigitalHuman from './components/DigitalHuman'
-import GuardianBoard from './components/GuardianBoard'
 import Composer from './components/Composer'
 import RightPanel from './components/RightPanel'
 import ScreenshotOverlay from './components/ScreenshotOverlay'
@@ -138,23 +135,6 @@ export default function App(): React.JSX.Element {
     Array<{ text: string; attachments: AttachmentPayload[] }>
   >([])
   const [rightOpen, setRightOpen] = useState(false)
-  const [view, setView] = useState<'chat' | 'avatar' | 'guardian'>('chat')
-  const [ambientNotice, setAmbientNotice] = useState<GuardianNoticeView | null>(null)
-  const [mode, setMode] = useState<'chat' | 'work'>(() => {
-    try {
-      return localStorage.getItem('hq.mode') === 'chat' ? 'chat' : 'work'
-    } catch {
-      return 'work'
-    }
-  })
-  const changeMode = (next: 'chat' | 'work'): void => {
-    setMode(next)
-    try {
-      localStorage.setItem('hq.mode', next)
-    } catch {
-      // ignore
-    }
-  }
   const [panelTabSignal, setPanelTabSignal] = useState<{ tab: 'files' | 'mcp' | 'web'; nonce: number } | null>(null)
   const [fileRequest, setFileRequest] = useState<{ path: string; nonce: number } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -376,14 +356,6 @@ export default function App(): React.JSX.Element {
     })
     return () => unsubscribe?.()
   }, [])
-
-  // 守护智能体主动通知：推送到数字人播报与 toast。
-  useEffect(() => {
-    return window.hq.onGuardianNotice((notice) => {
-      setAmbientNotice(notice)
-      showToast(notice.tone === 'danger' ? 'error' : 'info', notice.title)
-    })
-  }, [showToast])
 
   // 界面管控命令（来自 app_control 工具）
   useEffect(() => {
@@ -969,7 +941,6 @@ export default function App(): React.JSX.Element {
     const next: ChatSession = {
       ...base,
       messages: result.messages,
-      archivedMessages: [...(base.archivedMessages ?? []), ...result.older],
       contextSummary: summary.slice(0, 20_000),
       contextInstruction: instruction.trim() || current.contextInstruction,
       updatedAt: Date.now()
@@ -1058,7 +1029,6 @@ export default function App(): React.JSX.Element {
         runId,
         sessionId: next.id,
         workspace: next.workspace,
-        mode,
         // Attachments of this turn are sent separately; historical image data
         // only needs to stay in the UI/session, not in every IPC payload.
         messages: next.messages.map(({ attachments: _attachments, ...rest }) => rest),
@@ -1534,50 +1504,29 @@ export default function App(): React.JSX.Element {
             running={running}
             rightOpen={rightOpen}
             theme={theme}
-            view={view}
-            mode={mode}
             onToggleTheme={toggleTheme}
-            onToggleView={() => setView((current) => (current === 'avatar' ? 'chat' : 'avatar'))}
-            onToggleGuardian={() =>
-              setView((current) => (current === 'guardian' ? 'chat' : 'guardian'))
-            }
-            onModeChange={changeMode}
             onToggleRight={() => setRightOpen((value) => !value)}
             onOpenSettings={() => openSettings('model')}
             onChooseWorkspace={() => void chooseWorkspace()}
           />
           <div className="chat-stage">
-            {view === 'guardian' ? (
-              <GuardianBoard />
-            ) : view === 'avatar' ? (
-              <DigitalHuman
-                messages={session.messages}
-                live={live}
-                running={running}
-                displayName="华强以太"
-                ambient={ambientNotice}
-              />
-            ) : (
-              <Conversation
-                messages={session.messages}
-                archivedMessages={session.archivedMessages}
-                live={live}
-                running={running}
-                activeProfile={activeProfile}
-                runError={runError}
-                usage={running ? usage : (session.tokenUsage ?? usage)}
-                stats={conversationStats}
-                contextSummary={session.contextSummary}
-                contextInstruction={session.contextInstruction}
-                lastChanges={session.lastChanges}
-                onDismissError={() => setRunError(null)}
-                onRetry={retryLast}
-                onOpenSettings={() => openSettings('model')}
-                onOpenFile={openWorkspaceFile}
-                onOpenImage={setViewingImage}
-              />
-            )}
-            {view !== 'guardian' && (
+            <Conversation
+              messages={session.messages}
+              live={live}
+              running={running}
+              activeProfile={activeProfile}
+              runError={runError}
+              usage={running ? usage : (session.tokenUsage ?? usage)}
+              stats={conversationStats}
+              contextSummary={session.contextSummary}
+              contextInstruction={session.contextInstruction}
+              lastChanges={session.lastChanges}
+              onDismissError={() => setRunError(null)}
+              onRetry={retryLast}
+              onOpenSettings={() => openSettings('model')}
+              onOpenFile={openWorkspaceFile}
+              onOpenImage={setViewingImage}
+            />
             <Composer
               value={composer}
               running={running}
@@ -1617,7 +1566,6 @@ export default function App(): React.JSX.Element {
                 setQueue((current) => current.filter((_, cursor) => cursor !== index))
               }
             />
-            )}
           </div>
         </main>
 

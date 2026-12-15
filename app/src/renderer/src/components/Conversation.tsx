@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { AlertTriangle, RefreshCw, Sparkles, X } from 'lucide-react'
 import type {
   ApiProfile,
@@ -16,8 +16,6 @@ import SessionStatsBar from './SessionStatsBar'
 
 interface ConversationProps {
   messages: AppMessage[]
-  /** Earlier turns removed by compaction; shown in a collapsible archive. */
-  archivedMessages?: AppMessage[]
   live: LiveMessage | null
   running: boolean
   activeProfile?: ApiProfile
@@ -36,7 +34,6 @@ interface ConversationProps {
 
 export default function Conversation({
   messages,
-  archivedMessages,
   live,
   running,
   activeProfile,
@@ -52,7 +49,6 @@ export default function Conversation({
   onOpenFile,
   onOpenImage
 }: ConversationProps): React.JSX.Element {
-  const [showArchived, setShowArchived] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
@@ -118,32 +114,6 @@ export default function Conversation({
             <Welcome activeProfile={activeProfile} onOpenSettings={onOpenSettings} />
           ) : (
             <div className="message-list" role="log" aria-live="polite">
-              {archivedMessages && archivedMessages.length > 0 && (
-                <div className="archived-history">
-                  <button
-                    type="button"
-                    className="archived-toggle"
-                    onClick={() => setShowArchived((value) => !value)}
-                  >
-                    {showArchived ? '收起' : '查看'}已压缩的较早对话（{archivedMessages.length} 条）
-                  </button>
-                  {showArchived && (
-                    <div className="archived-messages">
-                      {archivedMessages.map((message, index) => (
-                        <MessageItem
-                          message={message}
-                          key={message.id}
-                          onOpenImage={onOpenImage}
-                          continuation={
-                            message.role === 'assistant' &&
-                            archivedMessages[index - 1]?.role === 'assistant'
-                          }
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
               {messages.map((message, index) => (
                 <MessageItem
                   message={message}

@@ -109,8 +109,6 @@ export interface ChatSession {
   createdAt: number
   updatedAt: number
   messages: AppMessage[]
-  /** Messages removed by context compaction, kept so the user can still read them. */
-  archivedMessages?: AppMessage[]
   workspace?: string
   model?: string
   modelContextWindow?: number
@@ -330,8 +328,6 @@ export interface AgentRunRequest {
   sessionId: string
   /** Workspace for this conversation; defaults to the global setting when omitted. */
   workspace?: string
-  /** 'chat' answers without any tools; 'work' is the full agent. */
-  mode?: 'chat' | 'work'
   messages: AppMessage[]
   model?: string
   contextWindow?: number
@@ -432,155 +428,6 @@ export interface AppInfo {
   elevated: boolean
 }
 
-export type GuardianEventKind = 'fall' | 'sos' | 'vital' | 'ebike' | 'silence' | 'welfare'
-export type GuardianRiskLevel = 'blue' | 'yellow' | 'orange' | 'red'
-export type GuardianTicketStatus =
-  | 'pending_verify'
-  | 'accepted'
-  | 'in_progress'
-  | 'resolved'
-  | 'followup_due'
-  | 'closed'
-  | 'rejected'
-  | 'reassigned'
-export type GuardianEventSource = 'resident' | 'neighbor' | 'sensor' | 'grid_staff'
-export type GuardianOverdueAction = 'remind' | 'escalate' | 'followup'
-
-export interface GuardianRiskView {
-  score: number
-  level: GuardianRiskLevel
-  contributions: {
-    symptom: number
-    duration: number
-    vulnerability: number
-    history: number
-    responded: number
-  }
-}
-
-export interface GuardianResidentView {
-  id: string
-  name: string
-  address: string
-  phone: string
-  age: number
-  livingAlone: boolean
-  disabilityLevel: number
-  chronicDiseases: string[]
-  openTickets: number
-  lastEvent: { at: string; summary: string; score: number; level: GuardianRiskLevel } | null
-}
-
-export interface GuardianEventView {
-  id: string
-  residentId: string
-  residentName: string
-  kind: GuardianEventKind
-  summary: string
-  source: GuardianEventSource
-  at: string
-  risk: GuardianRiskView
-  ticketId: string | null
-}
-
-export interface GuardianTimelineView {
-  at: string
-  from: GuardianTicketStatus | null
-  to: GuardianTicketStatus
-  note?: string
-}
-
-export interface GuardianTicketView {
-  id: string
-  eventId: string
-  residentId: string
-  residentName: string
-  summary: string
-  status: GuardianTicketStatus
-  assignee: string
-  updatedAt: string
-  next: GuardianTicketStatus[]
-  timeline: GuardianTimelineView[]
-}
-
-export interface GuardianPolicyHitView {
-  policyId: string
-  name: string
-  benefit: string
-  materials: string[]
-  channel: string
-  source: string
-  passed: string[]
-}
-
-export interface GuardianOverdueView {
-  ticketId: string
-  status: GuardianTicketStatus
-  action: GuardianOverdueAction
-  overdueMinutes: number
-  suggestion: string
-}
-
-export interface GuardianSnapshot {
-  generatedAt: string
-  date: string
-  residents: GuardianResidentView[]
-  events: GuardianEventView[]
-  tickets: GuardianTicketView[]
-  overdue: GuardianOverdueView[]
-  daily: {
-    events: number
-    byLevel: Record<GuardianRiskLevel, number>
-    ticketsOpened: number
-    openTickets: number
-    overdue: number
-  }
-}
-
-export interface GuardianReportInput {
-  residentId: string
-  kind: GuardianEventKind
-  summary: string
-  source?: GuardianEventSource
-  factors: {
-    symptom: number
-    duration: number
-    vulnerability: number
-    history?: number
-    responded?: number
-  }
-}
-
-export type GuardianNoticeTone = 'danger' | 'warn' | 'info'
-export type GuardianNoticeKind = 'event' | 'overdue'
-
-export interface GuardianNoticeView {
-  id: string
-  at: string
-  kind: GuardianNoticeKind
-  tone: GuardianNoticeTone
-  level: GuardianRiskLevel
-  title: string
-  message: string
-  residentId?: string
-  ticketId?: string
-}
-
-export type GuardianDetectionSourceKind = 'mock' | 'video' | 'yolo'
-
-export interface GuardianDetectionStatusView {
-  id: GuardianDetectionSourceKind
-  label: string
-  available: boolean
-  reason: string
-}
-
-export interface GuardianPollResult {
-  snapshot: GuardianSnapshot
-  notices: GuardianNoticeView[]
-  detection: GuardianDetectionStatusView[]
-}
-
 export interface HqApi {
   info: () => Promise<AppInfo>
   getSettings: () => Promise<UiSettings>
@@ -635,17 +482,4 @@ export interface HqApi {
   closeWindow: () => Promise<void>
   isMaximized: () => Promise<boolean>
   onWindowState: (listener: (maximized: boolean) => void) => () => void
-  guardianState: () => Promise<GuardianSnapshot>
-  guardianReport: (input: GuardianReportInput) => Promise<GuardianSnapshot>
-  guardianAdvance: (
-    ticketId: string,
-    to: GuardianTicketStatus,
-    note?: string
-  ) => Promise<GuardianSnapshot>
-  guardianPolicies: (residentId: string) => Promise<GuardianPolicyHitView[]>
-  guardianNotices: () => Promise<GuardianNoticeView[]>
-  guardianDismissNotice: (id?: string) => Promise<GuardianNoticeView[]>
-  guardianDetectionStatus: () => Promise<GuardianDetectionStatusView[]>
-  guardianPollDetection: () => Promise<GuardianPollResult>
-  onGuardianNotice: (listener: (notice: GuardianNoticeView) => void) => () => void
 }

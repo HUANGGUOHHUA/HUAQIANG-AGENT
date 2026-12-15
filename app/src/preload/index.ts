@@ -16,13 +16,6 @@ import type {
   FileContent,
   FileEntry,
   FileAsset,
-  GuardianDetectionStatusView,
-  GuardianNoticeView,
-  GuardianPolicyHitView,
-  GuardianPollResult,
-  GuardianReportInput,
-  GuardianSnapshot,
-  GuardianTicketStatus,
   HqApi,
   McpServerConfig,
   McpStatus,
@@ -128,30 +121,6 @@ const api: HqApi = {
     const handler = (_event: Electron.IpcRendererEvent, maximized: boolean): void => listener(maximized)
     ipcRenderer.on('window:state', handler)
     return () => ipcRenderer.removeListener('window:state', handler)
-  },
-  guardianState: (): Promise<GuardianSnapshot> => ipcRenderer.invoke('guardian:state'),
-  guardianReport: (input: GuardianReportInput): Promise<GuardianSnapshot> =>
-    ipcRenderer.invoke('guardian:report', input),
-  guardianAdvance: (
-    ticketId: string,
-    to: GuardianTicketStatus,
-    note?: string
-  ): Promise<GuardianSnapshot> =>
-    ipcRenderer.invoke('guardian:advance', ticketId, to, note),
-  guardianPolicies: (residentId: string): Promise<GuardianPolicyHitView[]> =>
-    ipcRenderer.invoke('guardian:policies', residentId),
-  guardianNotices: (): Promise<GuardianNoticeView[]> => ipcRenderer.invoke('guardian:notices'),
-  guardianDismissNotice: (id?: string): Promise<GuardianNoticeView[]> =>
-    ipcRenderer.invoke('guardian:dismiss-notice', id),
-  guardianDetectionStatus: (): Promise<GuardianDetectionStatusView[]> =>
-    ipcRenderer.invoke('guardian:detection-status'),
-  guardianPollDetection: (): Promise<GuardianPollResult> =>
-    ipcRenderer.invoke('guardian:poll-detection'),
-  onGuardianNotice: (listener: (notice: GuardianNoticeView) => void): (() => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, notice: GuardianNoticeView): void =>
-      listener(notice)
-    ipcRenderer.on('guardian:notice', handler)
-    return () => ipcRenderer.removeListener('guardian:notice', handler)
   }
 }
 

@@ -29,7 +29,6 @@ import { isWindows } from './platform'
 import { createWindow, registerAppProtocol, sendToWindow } from './window'
 import { AgentWorkerBridge } from './worker-bridge'
 import { WorkspaceService } from './workspace'
-import { startGuardianMonitor } from './guardian/runtime'
 
 const BUILTIN_MCP_SERVER = {
   id: 'builtin-huaqiang',
@@ -172,7 +171,6 @@ function startBackgroundTasks(): void {
       return undefined
     })
     .catch((error) => console.error('Python environment setup failed:', error))
-  startGuardianMonitor()
 }
 
 function reportLowIntegrity(): void {

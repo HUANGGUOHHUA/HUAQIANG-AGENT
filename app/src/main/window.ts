@@ -83,11 +83,7 @@ export function createWindow(): void {
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params?.src === 'string' ? params.src : ''
-    // The built-in browser boots from a local `data:text/html` start page, so
-    // that scheme must be allowed here while file:// and javascript: stay out.
-    const allowedSrc = (url: string): boolean =>
-      url === 'about:blank' || /^https?:\/\//i.test(url) || /^data:text\/html/i.test(url)
-    if (src && !allowedSrc(src)) {
+    if (src && src !== 'about:blank' && !/^https?:\/\//i.test(src)) {
       event.preventDefault()
       return
     }
@@ -110,8 +106,7 @@ export function createWindow(): void {
   // Keep the embedded browser on http(s): guest webviews can otherwise load
   // file:// or javascript: URLs and read local files from the renderer.
   win.webContents.on('did-attach-webview', (_event, guest) => {
-    const allowed = (url: string): boolean =>
-      url === 'about:blank' || /^https?:\/\//i.test(url) || /^data:text\/html/i.test(url)
+    const allowed = (url: string): boolean => url === 'about:blank' || /^https?:\/\//i.test(url)
     guest.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
       return { action: 'deny' }
