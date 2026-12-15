@@ -2,6 +2,7 @@
 @import "./chat.css";
 @import "./panels.css";
 @import "./modals.css";
+@import "./guardian.css";
 
 /* ---------------- Main panel & header ---------------- */
 .main-panel {
@@ -1026,6 +1027,33 @@
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
 }
 
+.archived-history {
+  margin: 8px 0 14px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line, rgba(148, 163, 184, 0.4));
+  border-radius: 10px;
+}
+
+.archived-toggle {
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archived-toggle:hover {
+  color: #2f7cf6;
+}
+
+.archived-messages {
+  margin-top: 8px;
+  opacity: 0.92;
+}
+
 @keyframes session-running-pulse {
   0%,
   100% {
@@ -1034,4 +1062,257 @@
   50% {
     opacity: 1;
   }
+}
+.digital-human {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+}
+
+.dh-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.dh-aura {
+  position: absolute;
+  top: 8px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 124, 246, 0.18), transparent 70%);
+  animation: dh-aura 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dh-avatar {
+  position: relative;
+  width: 220px;
+  height: 170px;
+  filter: drop-shadow(0 18px 28px rgba(20, 40, 80, 0.18));
+}
+
+.dh-avatar .dh-shadow { fill: rgba(20, 40, 80, 0.12); }
+.dh-avatar .dh-uniform { fill: #2f5bd0; }
+.dh-avatar .dh-collar { fill: #f2f6ff; }
+.dh-avatar .dh-badge { fill: #f2c94c; }
+.dh-avatar .dh-badge-text { fill: #2b2f3a; font-size: 11px; font-weight: 700; }
+.dh-avatar .dh-face { fill: #f7d9c4; }
+.dh-avatar .dh-ear { fill: #f0c8ae; }
+.dh-avatar .dh-hair { fill: #2b2f3a; }
+.dh-avatar .dh-eye { fill: #22303f; }
+.dh-avatar .dh-eye-glint { fill: #ffffff; }
+.dh-avatar .dh-brow {
+  stroke: #2b2f3a;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+}
+.dh-avatar .dh-blush { fill: rgba(244, 140, 140, 0.45); }
+.dh-avatar .dh-mouth {
+  fill: #b4544f;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.08s ease;
+}
+
+.dh-body,
+.dh-head {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: dh-breathe 4s ease-in-out infinite;
+}
+
+.dh-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dh-blink 5.5s infinite;
+}
+
+.dh-thinking .dh-eyes { animation: none; }
+
+.dh-mouth.v-closed { transform: scaleY(0.55); }
+.dh-mouth.v-a { transform: scaleY(2.6); }
+.dh-mouth.v-e { transform: scaleX(1.35) scaleY(1.1); }
+.dh-mouth.v-i { transform: scaleX(0.85) scaleY(0.85); }
+.dh-mouth.v-o { transform: scaleX(0.85) scaleY(1.7); }
+.dh-mouth.v-u { transform: scaleX(0.65) scaleY(1.25); }
+
+.dh-speaking .dh-head { animation: dh-nod 1.2s ease-in-out infinite; }
+
+@keyframes dh-nod {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-1.2deg);
+  }
+}
+
+.dh-bubble {
+  max-width: 520px;
+  min-height: 44px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.4));
+  background: var(--panel, #ffffff);
+  color: var(--text, #1e293b);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  text-align: center;
+}
+
+.dh-thinking-dots {
+  display: none;
+  gap: 6px;
+}
+
+.dh-thinking .dh-thinking-dots { display: flex; }
+
+.dh-thinking-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2f7cf6;
+  animation: dh-dot 1s infinite;
+}
+
+.dh-thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.dh-thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+.dh-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dh-name {
+  font-weight: 600;
+  color: var(--text, #1e293b);
+}
+
+.dh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.4));
+  background: transparent;
+  color: var(--muted, #475569);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dh-btn:hover {
+  border-color: #2f7cf6;
+  color: #2f7cf6;
+}
+
+.dh-custom-avatar {
+  width: auto;
+  max-width: 260px;
+  max-height: 320px;
+  border-radius: 18px;
+  object-fit: contain;
+  filter: drop-shadow(0 18px 28px rgba(20, 40, 80, 0.18));
+  animation: dh-float 4.5s ease-in-out infinite;
+}
+
+.dh-select {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.4));
+  background: var(--panel, #ffffff);
+  color: var(--text, #1e293b);
+  font-size: 12px;
+}
+
+.dh-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted, #475569);
+}
+
+.dh-rate input {
+  width: 90px;
+}
+
+.dh-hint {
+  font-size: 12px;
+  color: #b45309;
+}
+
+@keyframes dh-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  margin-right: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.4));
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.mode-switch button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mode-switch button.active {
+  background: #2f7cf6;
+  color: #ffffff;
+}
+
+@keyframes dh-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.02); }
+}
+
+@keyframes dh-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+
+@keyframes dh-talk {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(2.2); }
+}
+
+@keyframes dh-dot {
+  0%, 100% { opacity: 0.3; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-4px); }
+}
+
+@keyframes dh-aura {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.08); opacity: 1; }
 }

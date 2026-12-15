@@ -451,8 +451,9 @@ async function runSession({
         ? Math.round(Math.min(200_000, Math.max(256, input.maxTokens)))
         : profile.maxTokens
 
-    const coreTools = buildCoreTools()
-    const mcpTools = await loadMcpTools()
+    const mode = input.mode === 'chat' ? 'chat' : 'work'
+    const coreTools = mode === 'chat' ? [] : buildCoreTools()
+    const mcpTools = mode === 'chat' ? [] : await loadMcpTools()
     const attachments = normalizeAttachments(input)
     const prepared = prepareAttachmentsForModel(
       attachments,
@@ -476,7 +477,8 @@ async function runSession({
       mcpServerNames: enabledMcp,
       mcpInstructions: state.mcp.instructions(),
       pythonContext: await state.python.promptContext(),
-      approvalMode: settings.approvalMode
+      approvalMode: settings.approvalMode,
+      mode
     })
 
     state.worker?.setWorkspace(workspace)

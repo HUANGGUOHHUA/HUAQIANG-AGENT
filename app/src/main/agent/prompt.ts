@@ -9,9 +9,17 @@ export interface SystemPromptOptions {
   mcpInstructions?: string[]
   pythonContext?: string
   approvalMode?: 'ask' | 'auto'
+  mode?: 'chat' | 'work'
 }
 
 export function buildSystemPrompt(options: SystemPromptOptions): string {
+  if (options.mode === 'chat') {
+    return [
+      '你是「华小强」，一个友好、简洁的中文对话助手。',
+      '当前是“聊天模式”：只用自然语言回答，不要调用任何工具，也不要读写文件或操作系统。',
+      `当前模型：${options.model}。请直接、自然地回应用户。`
+    ].join('\n')
+  }
   const now = new Date().toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })
   const approvalMode = options.approvalMode ?? 'ask'
   const lines = [

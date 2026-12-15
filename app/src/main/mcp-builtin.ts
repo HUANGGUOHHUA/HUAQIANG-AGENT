@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { toolTempEnv } from './child-env'
+import { GUARDIAN_TOOL_DEFINITIONS } from './guardian/tools'
 import { resolveWithinRoot } from './security/paths'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -160,7 +161,8 @@ const TOOL_DEFINITIONS = [
       required: ['query'],
       additionalProperties: false
     }
-  }
+  },
+  ...GUARDIAN_TOOL_DEFINITIONS
 ]
 
 const INSTRUCTIONS = [
@@ -168,7 +170,8 @@ const INSTRUCTIONS = [
   '所有文件路径都必须相对于当前工作区；服务会拒绝工作区外的路径。',
   '处理 Excel/Word/PPT/PDF/图片时优先使用这里的工具，而不是临时手写 PowerShell。',
   'python_run 使用随程序携带的 Python，已安装 openpyxl、python-docx、python-pptx、pypdf、reportlab、pandas、numpy、matplotlib、Pillow、requests、beautifulsoup4、XlsxWriter、pdfplumber。',
-  '生成文件后请检查返回的 stdout/stderr，必要时再用文件工具验证。'
+  '生成文件后请检查返回的 stdout/stderr，必要时再用文件工具验证。',
+  '社区守护场景使用 guardian_* 工具：先用 guardian_report_event 记录事件，风险分与工单由确定性规则生成，不要自行编造分数或状态；政策匹配只采信 guardian_match_policies 的结论。'
 ].join('\n')
 
 function decodeHtmlEntities(value: string): string {
@@ -515,6 +518,13 @@ export class BuiltinMcpService {
               true
             )
           }
+        }
+
+        if (name.startsWith('guardian_')) {
+          // 懒加载：runtime 依赖 Electron 的 dataDir，保持本模块可在纯 Node 下导入。
+          const { getGuardianRuntime } = await import('./guardian/runtime')
+          const outcome = getGuardianRuntime().run(name, args)
+          return result(outcome.text, Boolean(outcome.isError))
         }
 
         return result(`未知工具：${name}`, true)

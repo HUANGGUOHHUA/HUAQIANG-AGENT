@@ -1,4 +1,13 @@
-import { FolderOpen, Moon, PanelRightClose, PanelRightOpen, Settings2, Sun } from 'lucide-react'
+import {
+  Bot,
+  FolderOpen,
+  Moon,
+  PanelRightClose,
+  PanelRightOpen,
+  Settings2,
+  ShieldCheck,
+  Sun
+} from 'lucide-react'
 import type { UiSettings } from '../../../shared/types'
 import { cn, shortPath } from '../lib/utils'
 
@@ -12,6 +21,11 @@ interface ChatHeaderProps {
   onToggleRight: () => void
   onOpenSettings: () => void
   onChooseWorkspace: () => void
+  view: 'chat' | 'avatar' | 'guardian'
+  onToggleView: () => void
+  onToggleGuardian: () => void
+  mode: 'chat' | 'work'
+  onModeChange: (mode: 'chat' | 'work') => void
 }
 
 export default function ChatHeader({
@@ -23,7 +37,12 @@ export default function ChatHeader({
   onToggleTheme,
   onToggleRight,
   onOpenSettings,
-  onChooseWorkspace
+  onChooseWorkspace,
+  view,
+  onToggleView,
+  onToggleGuardian,
+  mode,
+  onModeChange
 }: ChatHeaderProps): React.JSX.Element {
   return (
     <header className="main-header">
@@ -42,6 +61,24 @@ export default function ChatHeader({
       </div>
 
       <div className="header-actions">
+        <div className="mode-switch" role="group" aria-label="模式">
+          <button
+            type="button"
+            className={cn(mode === 'chat' && 'active')}
+            onClick={() => onModeChange('chat')}
+            title="聊天模式：只对话，不调用工具"
+          >
+            聊天
+          </button>
+          <button
+            type="button"
+            className={cn(mode === 'work' && 'active')}
+            onClick={() => onModeChange('work')}
+            title="工作模式：可读写文件、执行命令、调用工具"
+          >
+            工作
+          </button>
+        </div>
         <button
           type="button"
           className="header-workspace"
@@ -60,6 +97,24 @@ export default function ChatHeader({
           aria-label="切换右侧栏"
         >
           {rightOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+        </button>
+        <button
+          type="button"
+          className={cn('icon-btn', view === 'guardian' && 'active')}
+          onClick={onToggleGuardian}
+          title={view === 'guardian' ? '返回对话' : '社区守护工作台'}
+          aria-label="切换社区守护视图"
+        >
+          <ShieldCheck size={17} />
+        </button>
+        <button
+          type="button"
+          className={cn('icon-btn', view === 'avatar' && 'active')}
+          onClick={onToggleView}
+          title={view === 'avatar' ? '返回对话' : '数字人模式'}
+          aria-label="切换数字人视图"
+        >
+          <Bot size={17} />
         </button>
         <button
           type="button"
