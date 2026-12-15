@@ -941,6 +941,7 @@ export default function App(): React.JSX.Element {
     const next: ChatSession = {
       ...base,
       messages: result.messages,
+      archivedMessages: [...(base.archivedMessages ?? []), ...result.older],
       contextSummary: summary.slice(0, 20_000),
       contextInstruction: instruction.trim() || current.contextInstruction,
       updatedAt: Date.now()
@@ -1512,6 +1513,7 @@ export default function App(): React.JSX.Element {
           <div className="chat-stage">
             <Conversation
               messages={session.messages}
+              archivedMessages={session.archivedMessages}
               live={live}
               running={running}
               activeProfile={activeProfile}

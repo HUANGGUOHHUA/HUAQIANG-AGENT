@@ -109,6 +109,8 @@ export interface ChatSession {
   createdAt: number
   updatedAt: number
   messages: AppMessage[]
+  /** Messages removed by context compaction, kept so the user can still read them. */
+  archivedMessages?: AppMessage[]
   workspace?: string
   model?: string
   modelContextWindow?: number
