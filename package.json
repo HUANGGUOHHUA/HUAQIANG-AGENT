@@ -1,13 +1,13 @@
 {
   "name": "huaqiang-agent",
-  "version": "1.0.6",
+  "version": "1.1.7",
   "description": "华强以太 - 本地 AI 编程与系统助手",
   "main": "./out/main/index.js",
   "author": "Huaqiang Aetheon Project",
   "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
-    "dev": "electron-vite dev --noSandbox",
+    "dev": "electron-vite dev",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "build": "npm run typecheck && electron-vite build",

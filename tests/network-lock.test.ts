@@ -31,7 +31,19 @@ describe('network lock command guard', () => {
       'rundll32 url.dll,FileProtocolHandler http://example.com',
       'git pull origin main',
       'npx some-package',
-      'powershell -EncodedCommand AAAA'
+      'powershell -EncodedCommand AAAA',
+      // Indirection routes: run a script the model just wrote, inline
+      // interpreters, expression evaluation, .NET download APIs.
+      '& .\\net.ps1',
+      'python net.py',
+      'node net.js',
+      "python -c \"import urllib.request\"",
+      "node -e \"fetch('http://example.com')\"",
+      'iex (Get-Content .\\payload.txt -Raw)',
+      'Invoke-Expression $code',
+      '[System.Net.WebClient]::new().DownloadString($url)',
+      'Start-Process msedge',
+      'powershell -File .\\net.ps1'
     ]
     for (const command of commands) {
       await expect(tool.execute({ command }, context)).rejects.toThrow('断网锁已开启')

@@ -44,6 +44,11 @@ describe('auto-mode command approval', () => {
     expect(isDangerousCommand('shutdown /r /t 0')).toBe(true)
     expect(isDangerousCommand('reg add HKLM\\Test /v X /d Y')).toBe(true)
     expect(isDangerousCommand('Set-ExecutionPolicy Bypass')).toBe(true)
+    expect(isDangerousCommand('Remove-Item -Recurse -Force C:\\')).toBe(true)
+    expect(isDangerousCommand('rd /s /q D:\\data')).toBe(true)
+    expect(isDangerousCommand('netsh advfirewall set allprofiles state off')).toBe(true)
+    expect(isDangerousCommand('Set-MpPreference -DisableRealtimeMonitoring $true')).toBe(true)
+    expect(isDangerousCommand('vssadmin delete shadows /all')).toBe(true)
   })
 
   it('leaves normal build commands alone', () => {

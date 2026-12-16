@@ -760,7 +760,13 @@ export async function runAgent(options: RunOptions): Promise<AgentRunResult> {
             ? '允许 Agent 接管鼠标和屏幕进行自动化操作。按 ESC 可随时停止。'
             : summary,
           preview: needsDesktopApproval ? '' : approvalPreview(call.args),
-          sticky: !needsDesktopApproval && !safetyReview
+          // Exec/MCP tools are never session-allowlisted: sticky approval is
+          // keyed by tool name, so it would approve later calls sight unseen.
+          sticky:
+            !needsDesktopApproval &&
+            !safetyReview &&
+            definition.risk !== 'exec' &&
+            definition.risk !== 'mcp'
         }
         let decision: ApprovalDecision = 'deny'
         try {

@@ -16,7 +16,7 @@ const SCRIPT_OCR_RE = /(Windows\.Media\.Ocr|\bOcrEngine\b|\btesseract\b|osd\.tra
 
 /** System-level commands that must still be confirmed in auto mode. */
 const SYSTEM_COMMAND_RE =
-  /(\bformat\b|\bdiskpart\b|\bshutdown\b|\breg\s+(add|delete|import)\b|\bnet\s+(user|localgroup)\b|\bsc\s+(config|delete|create)\b|\bSet-ExecutionPolicy\b|\bbcdedit\b|\bicacls\b|\btakeown\b|\bRemove-Item\b[^\n]*\b(C:\\Windows|System32)\b|\bStart-Process\b[^\n]*-Verb\s+RunAs\b)/i
+  /(\bformat\b|\bdiskpart\b|\bshutdown\b|\bStop-Computer\b|\bRestart-Computer\b|\breg\s+(add|delete|import)\b|\bnet\s+(user|localgroup)\b|\bsc\s+(config|delete|create)\b|\bSet-ExecutionPolicy\b|\bbcdedit\b|\bicacls\b|\btakeown\b|\bcipher\s+\/w\b|\bvssadmin\b[^\n]*\bdelete\b|\bwbadmin\b[^\n]*\bdelete\b|\bnetsh\b[^\n]*\badvfirewall\b[^\n]*\boff\b|\bSet-MpPreference\b|\bAdd-MpPreference\b[^\n]*-Exclusion|\bRemove-Item\b[^\n]*\b(C:\\Windows|System32)\b|\bRemove-Item\b[^\n]*-Recurse[^\n]*(\b[A-Za-z]:\\(\s|['"]|$)|~|\$HOME|\$env:USERPROFILE|\$env:SystemRoot)|\brd\s+\/s\b|\brmdir\s+\/s\b|\bdel\s+\/[sq]\b|\bStart-Process\b[^\n]*-Verb\s+RunAs\b)/i
 
 export function isDangerousCommand(command: string): boolean {
   return SYSTEM_COMMAND_RE.test(command)

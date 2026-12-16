@@ -46,7 +46,7 @@
 
 ## 测试方法
 
-1. 单元测试：`npm test`（62 个）
+1. 单元测试：`npm test`（31 个测试文件，Windows 专属用例需在 Windows 上跑）
 2. 类型检查与构建：`npm run typecheck`、`npm run build`
 3. UI 功能：`node tests/ui-features.cjs`（需要 `tests/ui-server.cjs`）
 4. 大 HTML 流式压力：`node tests/ui-stress.cjs`

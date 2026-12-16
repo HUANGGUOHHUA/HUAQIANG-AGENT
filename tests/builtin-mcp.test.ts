@@ -11,14 +11,15 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
 })
 
+const python = join(process.cwd(), 'runtime', 'python', 'python.exe')
+
 describe('built-in MCP service', () => {
-  it('exposes office tools, resources and prompts through MCP', async () => {
+  // 需要仓库外的便携 Python（runtime/ 不入库），CI 上没有就跳过
+  it.skipIf(!existsSync(python))('exposes office tools, resources and prompts through MCP', async () => {
     const tempRoot = join(process.cwd(), 'tmp')
     await mkdir(tempRoot, { recursive: true })
     const workspace = await mkdtemp(join(tempRoot, 'hq-builtin-mcp-'))
     cleanups.push(() => rm(workspace, { recursive: true, force: true }))
-    const python = join(process.cwd(), 'runtime', 'python', 'python.exe')
-    expect(existsSync(python)).toBe(true)
     const service = new BuiltinMcpService({
       workspace: () => workspace,
       pythonPath: () => python,

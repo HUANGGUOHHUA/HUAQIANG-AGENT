@@ -29,9 +29,10 @@ interface StoredSettings {
   systemPromptExtra: string
 }
 
-// Placeholder credential for the built-in intranet gateway. Deployments can
-// replace it without rebuilding by setting HQ_DEFAULT_API_KEY.
-const DEFAULT_API_KEY = (process.env.HQ_DEFAULT_API_KEY || 'sk-134567890sv').trim()
+// No credential is shipped in source. Deployments that need a default key
+// for the built-in intranet gateway inject it via HQ_DEFAULT_API_KEY;
+// otherwise the user fills one in Settings (stored via safeStorage).
+const DEFAULT_API_KEY = (process.env.HQ_DEFAULT_API_KEY || '').trim()
 
 const DEFAULT_PROFILE: StoredProfile = {
   id: 'custom',
@@ -95,7 +96,9 @@ function defaults(): StoredSettings {
     elevateOnStart: false,
     agentElevated: false,
     approvalMode: 'ask',
-    maxSteps: 0,
+    // Bounded by default so a looping small model cannot run forever.
+    // Users can still set 0 (unlimited) explicitly in Settings.
+    maxSteps: 50,
     networkLocked: false,
     mcpServers: [],
     systemPromptExtra: ''
@@ -106,7 +109,47 @@ function encryptKey(plain: string): string {
   if (safeStorage.isEncryptionAvailable()) {
     return `safe:${safeStorage.encryptString(plain).toString('base64')}`
   }
+  // Never persist an API key as reversible base64. On Windows DPAPI is
+  // effectively always available; elsewhere the user must enable a keyring.
+  throw new Error('系统加密不可用，已拒绝以明文保存 API Key。请启用系统钥匙串后重试。')
+}
+
+/**
+ * MCP env/header values often hold tokens. Encrypt them at rest when the OS
+ * keyring is available; when it is not, mark them `plain:` explicitly rather
+ * than silently writing raw secrets (and never crash startup over it).
+ */
+function encryptSecretValue(plain: string): string {
+  if (!plain || plain.startsWith('safe:') || plain.startsWith('plain:')) return plain
+  if (safeStorage.isEncryptionAvailable()) {
+    return `safe:${safeStorage.encryptString(plain).toString('base64')}`
+  }
   return `plain:${Buffer.from(plain, 'utf8').toString('base64')}`
+}
+
+function decryptSecretValue(stored: string): string {
+  if (stored.startsWith('safe:') || stored.startsWith('plain:')) {
+    return decryptKey(stored)
+  }
+  return stored
+}
+
+function mapSecretRecord(
+  record: Record<string, string>,
+  fn: (value: string) => string
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, fn(v)]))
+}
+
+function transformMcpSecrets(
+  servers: McpServerConfig[],
+  fn: (value: string) => string
+): McpServerConfig[] {
+  return servers.map((server) => ({
+    ...server,
+    env: mapSecretRecord(server.env ?? {}, fn),
+    headers: mapSecretRecord(server.headers ?? {}, fn)
+  }))
 }
 
 function decryptKey(stored: string | undefined): string {
@@ -219,6 +262,16 @@ export class SettingsStore {
                 apiKeyEnc: typeof p.apiKeyEnc === 'string' ? p.apiKeyEnc : undefined
               }))
           : base.profiles
+        // Migrate legacy `plain:` (base64) keys to real encryption on load;
+        // the constructor persists right after, so the file is upgraded too.
+        if (safeStorage.isEncryptionAvailable()) {
+          for (const profile of profiles) {
+            if (profile.apiKeyEnc?.startsWith('plain:')) {
+              const plain = decryptKey(profile.apiKeyEnc)
+              profile.apiKeyEnc = plain ? encryptKey(plain) : undefined
+            }
+          }
+        }
         const untouchedKimi =
           profiles.length === 1 &&
           !profiles[0].apiKeyEnc &&
@@ -238,9 +291,9 @@ export class SettingsStore {
           elevateOnStart: raw.elevateOnStart === true,
           agentElevated: raw.agentElevated === true,
           approvalMode: raw.approvalMode === 'auto' ? 'auto' : 'ask',
-          maxSteps: Math.max(0, Math.round(clampNumber(raw.maxSteps, 0, Number.MAX_SAFE_INTEGER, 0))),
+          maxSteps: Math.max(0, Math.round(clampNumber(raw.maxSteps, 0, Number.MAX_SAFE_INTEGER, 50))),
           networkLocked: raw.networkLocked === true,
-          mcpServers: cleanMcpServers(raw.mcpServers),
+          mcpServers: transformMcpSecrets(cleanMcpServers(raw.mcpServers), decryptSecretValue),
           systemPromptExtra: cleanString(raw.systemPromptExtra, 20000)
         }
       }
@@ -262,7 +315,13 @@ export class SettingsStore {
   private persist(): void {
     mkdirSync(dirname(this.file), { recursive: true })
     const temp = join(dirname(this.file), `.settings-${process.pid}-${Date.now()}.tmp`)
-    writeFileSync(temp, JSON.stringify(this.data, null, 2), 'utf8')
+    // In-memory settings stay plaintext for use; only the file copy is
+    // encrypted (MCP env/headers), so settings.json holds no raw tokens.
+    const serialized: StoredSettings = {
+      ...this.data,
+      mcpServers: transformMcpSecrets(this.data.mcpServers, encryptSecretValue)
+    }
+    writeFileSync(temp, JSON.stringify(serialized, null, 2), 'utf8')
     try {
       renameSync(temp, this.file)
     } catch (error) {
@@ -414,7 +473,7 @@ export class SettingsStore {
       elevateOnStart: input.elevateOnStart === true,
       agentElevated: input.agentElevated === true,
       approvalMode: input.approvalMode === 'auto' ? 'auto' : 'ask',
-      maxSteps: Math.max(0, Math.round(clampNumber(input.maxSteps, 0, Number.MAX_SAFE_INTEGER, 0))),
+      maxSteps: Math.max(0, Math.round(clampNumber(input.maxSteps, 0, Number.MAX_SAFE_INTEGER, 50))),
       networkLocked: input.networkLocked === true,
       mcpServers: cleanMcpServers(input.mcpServers),
       systemPromptExtra: cleanString(input.systemPromptExtra, 20000)

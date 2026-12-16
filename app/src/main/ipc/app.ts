@@ -42,7 +42,7 @@ export function registerAppIpc(): void {
     // tool calls still hold, so defer the sync until the next run.
     if (activeRuns.size === 0) {
       void state.mcp.sync(
-        settings.networkLocked ? servers.filter((server) => server.transport !== 'http') : servers
+        settings.networkLocked ? [] : servers
       )
     }
     return settings
@@ -94,12 +94,12 @@ function registerMcpIpc(): void {
     const servers = state.settings.getRaw().mcpServers
     return state.mcp.sync(
       state.settings.getRaw().networkLocked
-        ? servers.filter((server) => server.transport !== 'http')
+        ? []
         : servers
     )
   })
   handleTrusted('mcp:test', (_event, config: McpServerConfig) => {
-    if (state.settings.getRaw().networkLocked && config.transport === 'http') {
+    if (state.settings.getRaw().networkLocked) {
       return { ok: false, message: NETWORK_LOCKED_ERROR, tools: [] }
     }
     return state.mcp.test(config)
