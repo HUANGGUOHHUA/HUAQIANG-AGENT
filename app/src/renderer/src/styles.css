@@ -1026,6 +1026,33 @@
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
 }
 
+.archived-history {
+  margin: 8px 0 14px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line, rgba(148, 163, 184, 0.4));
+  border-radius: 10px;
+}
+
+.archived-toggle {
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archived-toggle:hover {
+  color: #2f7cf6;
+}
+
+.archived-messages {
+  margin-top: 8px;
+  opacity: 0.92;
+}
+
 @keyframes session-running-pulse {
   0%,
   100% {
