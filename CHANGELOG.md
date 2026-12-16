@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.7
+
+- 安全：`run_command`、桌面控制和 MCP 工具不再支持"本会话始终允许"——粘性审批按工具名放行，一次允许等于后续同类调用全部免确认；现在这类审批永远逐次确认，自动模式切换也不会放行等待中的命令审批
+- 安全：移除源码中写死的默认 API Key，改为部署时用环境变量 `HQ_DEFAULT_API_KEY` 注入，或在设置中填写（safeStorage 加密保存）；系统加密不可用时拒绝以 base64 明文保存 Key，旧版 `plain:` Key 升级后自动迁移为加密存储
+- 安全：MCP 的 env/headers 值在 `settings.json` 中加密存储，不再明文落盘
+- 安全：断网锁加强——拦截运行脚本文件、内联解释器、Invoke-Expression、.NET 下载 API 等绕过方式；断网锁开启时外部 MCP（含 stdio）全部停用，只保留内置办公工具；内置 Python 工具同步拦截 subprocess/os.system 等间接联网
+- 安全：危险命令识别扩充（递归删除盘符根目录、关闭防火墙/Defender、删除卷影副本等），自动模式下仍需确认
+- 安全：开发模式不再使用 `--noSandbox`
+- 默认工具步数上限改为 50（仍可在设置中改为 0 表示无限制），避免小模型无限循环
+- 新增 GitHub Actions CI（Windows runner 上跑 typecheck + 测试）
+- 版本号更新至 1.1.7
+
 ## 1.0.6
 
 - 桌面操作按“人的逻辑”收敛：移除 `ui_snapshot` / `ui_click` / `screen_edges`，只保留看（OCR/视觉）、点（按描述/按文字）、输入、切窗口

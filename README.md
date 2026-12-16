@@ -171,7 +171,7 @@ Model:    swift-1.5-iq2_xs
 最大输出:   128000
 ```
 
-默认 API Key 已内置，不需要手动填写。
+源码不内置 API Key。内网部署可用环境变量 `HQ_DEFAULT_API_KEY` 注入默认 Key；没有注入时在设置里填写自己的 Key（加密保存在本地）。注意默认地址是 HTTP 明文，仅适合可信内网。
 
 ### 添加其他模型
 
@@ -288,7 +288,7 @@ npm.cmd run typecheck
 npm.cmd test
 ```
 
-当前：15 个测试文件，62 个测试通过。
+当前：31 个 Vitest 测试文件（另有 8 个 UI 冒烟脚本）。其中桌面控制、Windows OCR、PowerShell 等用例需要在 Windows 上运行，CI 已配置 Windows runner。
 
 UI 冒烟测试：
 
@@ -309,8 +309,8 @@ npm.cmd run installer
 
 ```text
 output/
-  HuaqiangAgent-1.0.6-portable.exe
-  HuaqiangAgent-1.0.6-setup.exe
+  HuaqiangAgent-1.1.7-portable.exe
+  HuaqiangAgent-1.1.7-setup.exe
   win-unpacked/
 ```
 
@@ -421,7 +421,7 @@ output/                   打包输出，不提交
 - 不收集遥测
 - 模型请求直接发送到配置的 API 地址
 - API Key 使用 Electron `safeStorage` 加密保存
-- 默认接口的 Key 位于源码中的默认配置
+- 源码不内置 API Key；默认 Key 只能由部署环境变量 `HQ_DEFAULT_API_KEY` 注入
 - `data/` 和 `data/conversations/` 不会上传到 Git
 - 开发缓存位于 `.dev-profile/`
 
