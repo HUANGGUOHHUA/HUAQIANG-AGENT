@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { SettingsStore } from '../app/src/main/settings'
@@ -22,7 +22,7 @@ vi.mock('electron', async () => {
       }
     },
     safeStorage: {
-      isEncryptionAvailable: () => false,
+      isEncryptionAvailable: () => true,
       encryptString: (value: string) => Buffer.from(value, 'utf8'),
       decryptString: (value: Buffer) => value.toString('utf8')
     }
@@ -41,7 +41,10 @@ describe('settings persistence', () => {
     const store = new SettingsStore()
     const defaults = store.getPublic()
     expect(defaults.activeProfileId).toBe('custom')
-    expect(defaults.maxSteps).toBe(0)
+    expect(defaults.maxSteps).toBe(50)
+    // No credential ships in source; the default profile has no key
+    // unless HQ_DEFAULT_API_KEY is injected by the deployment.
+    expect(defaults.profiles[0].hasKey).toBe(false)
     expect(defaults.networkLocked).toBe(false)
     expect(defaults.profiles[0]).toMatchObject({
       id: 'custom',
@@ -199,6 +202,52 @@ describe('settings persistence', () => {
       (name) => name.startsWith('.settings-') && name.endsWith('.tmp')
     )
     expect(leftovers).toHaveLength(0)
+  })
+})
+
+describe('mcp secret storage', () => {
+  it('encrypts MCP env/header values at rest and decrypts on reload', () => {
+    const store = new SettingsStore()
+    store.save({
+      profiles: [
+        {
+          id: 'mcp-profile',
+          name: '通用接口',
+          provider: 'openai',
+          baseUrl: 'https://api.example.com/v1',
+          model: 'demo',
+          contextWindow: 128_000,
+          temperature: 0.2,
+          maxTokens: 4_096
+        }
+      ],
+      activeProfileId: 'mcp-profile',
+      workspace,
+      approvalMode: 'ask',
+      maxSteps: 50,
+      mcpServers: [
+        {
+          id: 'srv-1',
+          name: 'demo',
+          enabled: true,
+          transport: 'http',
+          command: '',
+          args: [],
+          env: { TOKEN: 'env-secret-value' },
+          url: 'https://mcp.example.com',
+          headers: { Authorization: 'Bearer header-secret-value' }
+        }
+      ],
+      systemPromptExtra: ''
+    })
+    const onDisk = readFileSync(join(dataDir, 'settings.json'), 'utf8')
+    expect(onDisk).not.toContain('env-secret-value')
+    expect(onDisk).not.toContain('header-secret-value')
+
+    const reloaded = new SettingsStore()
+    const server = reloaded.getRaw().mcpServers[0]
+    expect(server.env.TOKEN).toBe('env-secret-value')
+    expect(server.headers.Authorization).toBe('Bearer header-secret-value')
   })
 })
 

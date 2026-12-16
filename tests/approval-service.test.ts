@@ -33,6 +33,38 @@ describe('ApprovalService.resolvePendingForSession', () => {
     expect(await other).toBe('deny')
   })
 
+  it('never session-allowlists exec or MCP tools', async () => {
+    const service = new ApprovalService()
+    const execRequest: ApprovalRequest = {
+      ...makeRequest('exec-1'),
+      toolName: 'run_command',
+      displayName: '运行命令',
+      risk: 'exec'
+    }
+    const first = service.request(execRequest, 'session-1', sender)
+    service.decide('exec-1', 'always')
+    expect(await first).toBe('always')
+
+    // A second command must ask again instead of riding the allowlist.
+    let settled = false
+    const second = service
+      .request({ ...execRequest, id: 'exec-2' }, 'session-1', sender)
+      .then((decision) => {
+        settled = true
+        return decision
+      })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    service.decide('exec-2', 'deny')
+    expect(await second).toBe('deny')
+
+    // Switching to auto mode must not release a pending exec approval.
+    const pendingExec = service.request({ ...execRequest, id: 'exec-3' }, 'session-1', sender)
+    expect(service.resolvePendingForSession('session-1', 'allow', true)).toBe(0)
+    service.cancelRun('run-1')
+    expect(await pendingExec).toBe('deny')
+  })
+
   it('does nothing when switching back to ask mode', () => {
     const service = new ApprovalService()
     void service.request(makeRequest('pending'), 'session-1', sender)
