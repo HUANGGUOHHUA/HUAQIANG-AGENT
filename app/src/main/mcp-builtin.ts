@@ -24,7 +24,7 @@ interface BuiltinMcpOptions {
 }
 
 const PYTHON_NETWORK_RE =
-  /(?:\bimport\s+(?:socket|requests|urllib|http|httpx|aiohttp|ftplib|smtplib|websocket)\b|\bfrom\s+(?:socket|requests|urllib|http|httpx|aiohttp|ftplib|smtplib|websocket)\b|https?:\/\/)/i
+  /(?:\bimport\s+(?:socket|requests|urllib|http|httpx|aiohttp|ftplib|smtplib|websocket|subprocess|pty)\b|\bfrom\s+(?:socket|requests|urllib|http|httpx|aiohttp|ftplib|smtplib|websocket|subprocess)\b|https?:\/\/|__import__\s*\(|importlib|os\.system|os\.popen|subprocess\.|socket\.|urlopen|getaddrinfo)/i
 
 const PYTHON_ABSOLUTE_WRITE_RE =
   /(?:open\s*\(\s*['"](?:[A-Za-z]:[\\/]|\\\\|\/)[^'"]*['"]\s*,\s*['"][wax])|(?:(?:os\.(?:remove|unlink|rename|mkdir|makedirs)|shutil\.(?:rmtree|move|copy|copy2))\s*\(\s*['"](?:[A-Za-z]:[\\/]|\\\\|\/))/i

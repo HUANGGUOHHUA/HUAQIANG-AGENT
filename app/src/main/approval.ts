@@ -8,6 +8,22 @@ interface PendingApproval {
   resolve: (decision: ApprovalDecision) => void
 }
 
+/**
+ * Tools that must never be allowlisted for a whole session. A sticky approval
+ * is keyed by tool name only, so one "always allow" on run_command would
+ * silently approve every later command, whatever it does. Exec/MCP/desktop
+ * approvals are therefore always one-shot, regardless of what the caller
+ * put in `sticky`.
+ */
+export function isNeverSticky(request: ApprovalRequest): boolean {
+  return (
+    request.risk === 'exec' ||
+    request.risk === 'mcp' ||
+    request.toolName === 'run_command' ||
+    request.toolName === 'desktop_control'
+  )
+}
+
 export class ApprovalService {
   private pending = new Map<string, PendingApproval>()
   private allowlists = new Map<string, Set<string>>()
@@ -17,7 +33,15 @@ export class ApprovalService {
     sessionId: string,
     sender: WebContents
   ): Promise<ApprovalDecision> {
-    if (request.sticky !== false && this.allowlists.get(sessionId)?.has(request.toolName)) {
+    // Normalize so the modal never offers "always allow" for these tools.
+    if (isNeverSticky(request) && request.sticky !== false) {
+      request = { ...request, sticky: false }
+    }
+    if (
+      request.sticky !== false &&
+      !isNeverSticky(request) &&
+      this.allowlists.get(sessionId)?.has(request.toolName)
+    ) {
       return 'always'
     }
     if (sender.isDestroyed()) return 'deny'
@@ -36,7 +60,7 @@ export class ApprovalService {
     const pending = this.pending.get(id)
     if (!pending) return
     this.pending.delete(id)
-    if (decision === 'always' && pending.request.sticky !== false) {
+    if (decision === 'always' && pending.request.sticky !== false && !isNeverSticky(pending.request)) {
       const set = this.allowlists.get(pending.sessionId) ?? new Set<string>()
       set.add(pending.request.toolName)
       this.allowlists.set(pending.sessionId, set)
@@ -65,7 +89,7 @@ export class ApprovalService {
     let resolved = 0
     for (const [id, pending] of [...this.pending]) {
       if (sessionId && pending.sessionId !== sessionId) continue
-      if (onlyStickySafe && pending.request.sticky === false) continue
+      if (onlyStickySafe && (pending.request.sticky === false || isNeverSticky(pending.request))) continue
       this.decide(id, decision)
       resolved++
     }

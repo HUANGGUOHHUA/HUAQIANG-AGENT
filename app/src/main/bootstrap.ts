@@ -157,7 +157,7 @@ function startBackgroundTasks(): void {
   const servers = state.settings.getRaw().mcpServers
   void state.mcp.sync(
     state.settings.getRaw().networkLocked
-      ? servers.filter((server) => server.transport !== 'http')
+      ? []
       : servers
   )
   void state.builtinMcp
