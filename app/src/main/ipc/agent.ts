@@ -177,14 +177,11 @@ async function loadMcpTools(): Promise<ToolDefinition[]> {
     return []
   }
   if (!state.settings.getRaw().networkLocked) return tools
-  const remoteNames = state.settings
-    .getRaw()
-    .mcpServers.filter((server) => server.transport === 'http')
-    .map((server) => server.name)
+  // External MCP servers are arbitrary local programs (stdio included), so
+  // under the network lock only the built-in office tools stay available.
   return tools.filter(
     (tool) =>
-      !remoteNames.some((name) => tool.description.includes(`[MCP 服务器：${name}]`)) &&
-      !tool.name.endsWith('__web_search')
+      tool.name.startsWith('mcp__huaqiang_builtin__') && !tool.name.endsWith('__web_search')
   )
 }
 
